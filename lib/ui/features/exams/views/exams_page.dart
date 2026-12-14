@@ -17,9 +17,11 @@ class ExamsPage extends StatefulWidget {
     this.active = true,
     super.key,
   });
+
   final ExamsViewModel viewModel;
   final VoidCallback onOpenSettings;
   final bool active;
+
   @override
   State<ExamsPage> createState() => ExamsPageState();
 }
@@ -27,14 +29,17 @@ class ExamsPage extends StatefulWidget {
 class ExamsPageState extends State<ExamsPage> {
   ExamsViewModel get model => widget.viewModel;
   final _scroll = ScrollController();
+  final _searchFocus = FocusNode();
   late final TextEditingController _search;
   PendingEmptyExamReplacement? _confirming;
   (AccountScope, String)? _selected;
+  bool _searchOpen = false;
 
   @override
   void initState() {
     super.initState();
     _search = TextEditingController(text: model.query);
+    _searchOpen = model.query.isNotEmpty;
     model.addListener(_syncSearch);
   }
 
@@ -43,6 +48,9 @@ class ExamsPageState extends State<ExamsPage> {
     super.didUpdateWidget(oldWidget);
     if (!widget.active || oldWidget.viewModel != model) {
       _cancelDialog(oldWidget.viewModel);
+      if (!widget.active && model.query.isEmpty && _searchOpen) {
+        _searchOpen = false;
+      }
     }
     if (oldWidget.viewModel == model) return;
     oldWidget.viewModel.removeListener(_syncSearch);
@@ -58,6 +66,21 @@ class ExamsPageState extends State<ExamsPage> {
     );
   }
 
+  void openSearch() {
+    if (!mounted) return;
+    setState(() => _searchOpen = true);
+    _top();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _searchOpen) _searchFocus.requestFocus();
+    });
+  }
+
+  void _closeSearch() {
+    _searchFocus.unfocus();
+    if (model.query.isNotEmpty) model.setQuery('');
+    if (_searchOpen) setState(() => _searchOpen = false);
+  }
+
   void _cancelDialog(ExamsViewModel owner) {
     final pending = _confirming;
     if (pending == null) return;
@@ -69,6 +92,7 @@ class ExamsPageState extends State<ExamsPage> {
   void dispose() {
     _cancelDialog(model);
     model.removeListener(_syncSearch);
+    _searchFocus.dispose();
     _search.dispose();
     _scroll.dispose();
     super.dispose();
@@ -154,33 +178,10 @@ class ExamsPageState extends State<ExamsPage> {
       return;
     }
     if (model.account != previous) return _message('账号或考试数据已变化，请重新确认');
-    if (await model.clearCurrentCache()) _message('该账号的本机考试已清除');
-  }
-
-  Future<void> chooseAccount() async {
-    final scope = await showAdaptiveSheet<AccountScope>(
-      context: context,
-      builder: (context) => ListView(
-        shrinkWrap: true,
-        primary: false,
-        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
-        children: [
-          const ListTile(title: Text('本机保存的考试')),
-          for (final saved in model.data.library.accounts)
-            ListTile(
-              title: Text(
-                '${saved.account.schoolName} · ${saved.account.accountName}',
-              ),
-              subtitle: Text(
-                '${saved.account.loginName} · ${saved.snapshot == null ? '尚未查询' : '${saved.snapshot!.records.length} 场考试'}',
-              ),
-              selected: saved.account.scope == model.account?.account.scope,
-              onTap: () => Navigator.pop(context, saved.account.scope),
-            ),
-        ],
-      ),
-    );
-    if (mounted && scope != null && await model.selectAccount(scope)) _top();
+    if (await model.clearCurrentCache()) {
+      _closeSearch();
+      _message('该账号的本机考试已清除');
+    }
   }
 
   void _top() {
@@ -200,13 +201,18 @@ class ExamsPageState extends State<ExamsPage> {
             ListTile(
               title: Text(term?.label ?? '全部学期'),
               selected: model.selectedTermKey == term?.key,
+              trailing: model.selectedTermKey == term?.key
+                  ? const Icon(Icons.check_rounded, size: 19)
+                  : null,
               onTap: () => Navigator.pop(context, (key: term?.key)),
             ),
         ],
       ),
     );
     if (!mounted || selection == null) return;
-    if (model.account?.account.scope != scope) return _message('账号已切换，请重新选择学期');
+    if (model.account?.account.scope != scope) {
+      return _message('账号已切换，请重新选择学期');
+    }
     if (await model.selectTerm(selection.key)) _top();
   }
 
@@ -219,21 +225,27 @@ class ExamsPageState extends State<ExamsPage> {
     final owner = model;
     showAdaptiveSheet<void>(
       context: context,
-      builder: (context) => ListenableBuilder(
-        listenable: owner,
-        builder: (context, _) {
-          final current = owner.snapshot?.records
-              .where((item) => item.id == record.id)
-              .firstOrNull;
-          if (current == null || owner.account?.account.scope != scope) {
-            return const ListTile(title: Text('考试数据已变化，请重新选择'));
-          }
-          return ExamDetailsPane(
-            record: current,
-            fetchedAt: owner.snapshot!.fetchedAt,
-            onClose: () => Navigator.pop(context),
-          );
-        },
+      maxWidth: 640,
+      builder: (context) => ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * .85,
+        ),
+        child: ListenableBuilder(
+          listenable: owner,
+          builder: (context, _) {
+            final current = owner.snapshot?.records
+                .where((item) => item.id == record.id)
+                .firstOrNull;
+            if (current == null || owner.account?.account.scope != scope) {
+              return const ListTile(title: Text('考试数据已变化，请重新选择'));
+            }
+            return ExamDetailsPane(
+              record: current,
+              fetchedAt: owner.snapshot!.fetchedAt,
+              onClose: () => Navigator.pop(context),
+            );
+          },
+        ),
       ),
     );
   }
@@ -251,6 +263,8 @@ class ExamsPageState extends State<ExamsPage> {
           0.0,
           AppLayout.workspaceMaxWidth,
         );
+        final wide = width >= AppLayout.workspaceListMinWidth * scale;
+        final horizontal = wide ? AppLayout.workspacePadding : 16.0;
         final split =
             width >= AppLayout.workspaceMinWidth * scale &&
             constraints.maxHeight >= 360 * scale;
@@ -264,12 +278,17 @@ class ExamsPageState extends State<ExamsPage> {
         final list = ListView.builder(
           key: PageStorageKey(('exams-list', scope)),
           controller: _scroll,
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          padding: EdgeInsets.fromLTRB(
+            horizontal,
+            4,
+            split && selected != null ? 0 : horizontal,
+            24 + MediaQuery.paddingOf(context).bottom,
+          ),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           physics: const AlwaysScrollableScrollPhysics(),
           itemCount: records.length + 1,
           itemBuilder: (context, index) {
-            if (index == 0) return _controls(records.isEmpty);
+            if (index == 0) return _controls(records.isEmpty, scale);
             final record = records[index - 1];
             return ExamRecordTile(
               key: ValueKey((scope, record.id)),
@@ -292,19 +311,36 @@ class ExamsPageState extends State<ExamsPage> {
                       ? RefreshIndicator(onRefresh: refresh, child: list)
                       : list,
                 ),
-                if (split && selected != null)
+                if (split && selected != null) ...[
+                  const SizedBox(width: AppLayout.paneGap),
                   SizedBox(
                     width: AppLayout.detailPaneWidth * scale,
                     height: double.infinity,
-                    child: Card.filled(
-                      margin: const EdgeInsets.fromLTRB(0, 8, 24, 24),
-                      child: ExamDetailsPane(
-                        key: ValueKey((scope, selected.id)),
-                        record: selected,
-                        fetchedAt: model.snapshot!.fetchedAt,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        0,
+                        4,
+                        AppLayout.workspacePadding,
+                        AppLayout.workspacePadding,
+                      ),
+                      child: Material(
+                        color: Theme.of(context).colorScheme.surface,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          side: BorderSide(
+                            color: Theme.of(context).colorScheme.outlineVariant,
+                          ),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: ExamDetailsPane(
+                          key: ValueKey((scope, selected.id)),
+                          record: selected,
+                          fetchedAt: model.snapshot!.fetchedAt,
+                        ),
                       ),
                     ),
                   ),
+                ],
               ],
             ),
           ),
@@ -352,84 +388,194 @@ class ExamsPageState extends State<ExamsPage> {
     );
   }
 
-  Widget _controls(bool empty) {
+  Widget _searchBar() {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide(color: colors.outlineVariant),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextField(
+              key: ValueKey(('exams-search', model.account?.account.scope)),
+              controller: _search,
+              focusNode: _searchFocus,
+              textInputAction: TextInputAction.search,
+              onChanged: model.setQuery,
+              style: theme.textTheme.bodyMedium?.copyWith(fontSize: 14),
+              decoration: InputDecoration(
+                hintText: '搜索课程、考场或考试名称',
+                hintStyle: theme.textTheme.bodyMedium?.copyWith(
+                  fontSize: 13.5,
+                  color: colors.onSurfaceVariant.withValues(alpha: 0.78),
+                ),
+                isDense: true,
+                filled: true,
+                fillColor: colors.surfaceContainer,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 9,
+                ),
+                prefixIcon: Icon(
+                  Icons.search_rounded,
+                  size: 18,
+                  color: colors.onSurfaceVariant,
+                ),
+                prefixIconConstraints: const BoxConstraints(
+                  minWidth: 36,
+                  minHeight: 36,
+                ),
+                suffixIcon: model.query.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: '清空搜索',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => model.setQuery(''),
+                        icon: const Icon(Icons.close_rounded, size: 17),
+                      ),
+                suffixIconConstraints: const BoxConstraints(
+                  minWidth: 34,
+                  minHeight: 34,
+                ),
+                border: border,
+                enabledBorder: border,
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: colors.primary, width: 1.5),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          TextButton(
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, 36),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            onPressed: _closeSearch,
+            child: const Text('取消'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _toolbarRow(double scale) {
+    final termButton = _TermPillButton(
+      label: model.compactTermLabel,
+      tooltip: model.termLabel,
+      highlighted: model.selectedTermKey != null,
+      onTap: _chooseTerm,
+    );
+    final filterBar = _ExamFilterBar(
+      selected: model.filter,
+      onChanged: model.setFilter,
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(0, 4, 0, 12),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 280 * scale) {
+            return Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [termButton, filterBar],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: termButton,
+                ),
+              ),
+              const SizedBox(width: 10),
+              filterBar,
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _controls(bool empty, double scale) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final data = model.data;
     final snapshot = model.snapshot;
     final failure = data.failure;
+    final showSearch = _searchOpen || model.query.isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (data.loading || data.refreshing)
-          const LinearProgressIndicator(semanticsLabel: '正在读取考试'),
-        if (failure != null) _failure(failure),
-        if (snapshot != null && !model.canRefresh) const Text('正在离线查看本机保存的考试'),
-        if (snapshot != null && snapshot.records.isNotEmpty) ...[
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: _chooseTerm,
-              icon: const Icon(Icons.keyboard_arrow_down_rounded),
-              label: Text(model.termLabel),
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: LinearProgressIndicator(
+              minHeight: 2,
+              semanticsLabel: '正在读取考试',
             ),
           ),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  key: ValueKey(('exams-search', model.account?.account.scope)),
-                  controller: _search,
-                  textInputAction: TextInputAction.search,
-                  onChanged: model.setQuery,
-                  decoration: InputDecoration(
-                    labelText: '搜索考试',
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    suffixIcon: model.query.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: '清空搜索',
-                            onPressed: () => model.setQuery(''),
-                            icon: const Icon(Icons.close_rounded),
-                          ),
+        if (failure != null) _failure(failure),
+        if (snapshot != null && snapshot.records.isNotEmpty) ...[
+          AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: showSearch ? _searchBar() : const SizedBox.shrink(),
+          ),
+          _toolbarRow(scale),
+          if (!model.canRefresh)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.cloud_off_outlined,
+                    size: 14,
+                    color: colors.onSurfaceVariant,
                   ),
-                ),
-              ),
-              PopupMenuButton<ExamSort>(
-                tooltip: '考试排序',
-                initialValue: model.sort,
-                onSelected: model.setSort,
-                icon: const Icon(Icons.sort_rounded),
-                itemBuilder: (context) => const [
-                  PopupMenuItem(
-                    value: ExamSort.schoolOrder,
-                    child: Text('学校顺序'),
+                  const SizedBox(width: 6),
+                  Text(
+                    '离线查看本机保存的考试',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
                   ),
-                  PopupMenuItem(value: ExamSort.time, child: Text('考试时间')),
                 ],
               ),
-            ],
-          ),
+            ),
+        ] else if (snapshot != null && !model.canRefresh)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Wrap(
-              spacing: 8,
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
               children: [
-                for (final filter in ExamFilter.values)
-                  ChoiceChip(
-                    label: Text(switch (filter) {
-                      ExamFilter.all => '全部',
-                      ExamFilter.upcoming => '待考',
-                      ExamFilter.ended => '已结束',
-                    }),
-                    selected: model.filter == filter,
-                    onSelected: (_) => model.setFilter(filter),
+                Icon(
+                  Icons.cloud_off_outlined,
+                  size: 14,
+                  color: colors.onSurfaceVariant,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  '正在离线查看本机保存的考试',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
                   ),
+                ),
               ],
             ),
           ),
-        ],
         if (empty && !data.loading && failure == null)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 24),
+            padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 16),
             child: Column(
               children: [
                 if (!data.initialized)
@@ -438,20 +584,51 @@ class ExamsPageState extends State<ExamsPage> {
                     child: const Text('重新读取本机考试'),
                   )
                 else if (snapshot != null) ...[
-                  Text(snapshot.records.isEmpty ? '学校暂无考试安排' : '没有符合条件的考试'),
-                  if (snapshot.records.isNotEmpty)
+                  _EmptyIcon(
+                    snapshot.records.isEmpty
+                        ? Icons.event_available_outlined
+                        : Icons.search_off_rounded,
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    snapshot.records.isEmpty ? '学校暂无考试安排' : '没有符合条件的考试',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (snapshot.records.isNotEmpty) ...[
+                    const SizedBox(height: 6),
                     TextButton(
                       onPressed: () {
                         model.setQuery('');
                         model.setFilter(ExamFilter.all);
+                        if (model.selectedTermKey != null) {
+                          unawaited(model.selectTerm(null));
+                        }
                       },
-                      child: const Text('清空搜索与筛选'),
+                      child: const Text('查看全部考试'),
                     ),
+                  ],
                 ] else ...[
-                  const Icon(Icons.event_note_outlined, size: 40),
-                  const SizedBox(height: 12),
-                  const Text('尚未查询考试'),
-                  const SizedBox(height: 16),
+                  const _EmptyIcon(Icons.event_note_outlined),
+                  const SizedBox(height: 14),
+                  Text(
+                    '尚未查询考试',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    model.canRefresh
+                        ? '主动查询后将保存在本机，随时离线查看。'
+                        : '连接教务账号后即可查询并离线查看考试安排。',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
                   FilledButton(
                     onPressed: data.refreshing
                         ? null
@@ -465,6 +642,216 @@ class ExamsPageState extends State<ExamsPage> {
             ),
           ),
       ],
+    );
+  }
+}
+
+class _TermPillButton extends StatelessWidget {
+  const _TermPillButton({
+    required this.label,
+    required this.tooltip,
+    required this.highlighted,
+    required this.onTap,
+  });
+
+  final String label;
+  final String tooltip;
+  final bool highlighted;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: colors.surfaceContainer,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(11),
+          side: BorderSide(color: colors.outlineVariant),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 34),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(11, 5, 7, 5),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: highlighted ? colors.primary : colors.onSurface,
+                        height: 1.2,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 16,
+                    color: highlighted
+                        ? colors.primary
+                        : colors.onSurfaceVariant,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ExamFilterBar extends StatelessWidget {
+  const _ExamFilterBar({required this.selected, required this.onChanged});
+
+  final ExamFilter selected;
+  final ValueChanged<ExamFilter> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final scale = (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(
+      1.0,
+      1.6,
+    );
+    final thumbColor = Color.alphaBlend(
+      Colors.white.withValues(alpha: isDark ? 0.06 : 0.78),
+      colors.surface,
+    );
+    final index = selected.index;
+
+    return SizedBox(
+      width: 156 * scale,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.surfaceContainer,
+          borderRadius: BorderRadius.circular(11),
+          border: Border.all(color: colors.outlineVariant),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(3),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: AnimatedAlign(
+                  alignment: Alignment(index - 1.0, 0),
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  child: FractionallySizedBox(
+                    widthFactor: 1 / 3,
+                    heightFactor: 1,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: thumbColor,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: colors.primary.withValues(
+                            alpha: isDark ? 0.28 : 0.22,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Row(
+                children: [
+                  for (final filter in ExamFilter.values)
+                    Expanded(
+                      child: Semantics(
+                        button: true,
+                        selected: selected == filter,
+                        child: Material(
+                          color: Colors.transparent,
+                          borderRadius: BorderRadius.circular(8),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            splashFactory: NoSplash.splashFactory,
+                            overlayColor: WidgetStateProperty.resolveWith((
+                              states,
+                            ) {
+                              if (selected == filter) return Colors.transparent;
+                              if (states.contains(WidgetState.pressed)) {
+                                return colors.onSurface.withValues(alpha: 0.05);
+                              }
+                              return Colors.transparent;
+                            }),
+                            onTap: () => onChanged(filter),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 26),
+                              child: Center(
+                                child: AnimatedDefaultTextStyle(
+                                  duration: const Duration(milliseconds: 200),
+                                  curve: Curves.easeOutCubic,
+                                  style:
+                                      (theme.textTheme.labelMedium ??
+                                              const TextStyle())
+                                          .copyWith(
+                                            fontSize: 12,
+                                            fontWeight: selected == filter
+                                                ? FontWeight.w700
+                                                : FontWeight.w500,
+                                            color: selected == filter
+                                                ? colors.primary
+                                                : colors.onSurfaceVariant,
+                                            height: 1.2,
+                                          ),
+                                  child: Text(
+                                    switch (filter) {
+                                      ExamFilter.all => '全部',
+                                      ExamFilter.upcoming => '待考',
+                                      ExamFilter.ended => '已结束',
+                                    },
+                                    maxLines: 1,
+                                    softWrap: false,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyIcon extends StatelessWidget {
+  const _EmptyIcon(this.icon);
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.primaryContainer,
+        shape: BoxShape.circle,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Icon(icon, size: 28, color: colors.primary),
+      ),
     );
   }
 }

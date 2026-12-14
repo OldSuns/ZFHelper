@@ -29,6 +29,7 @@ final class GradesViewModel extends ChangeNotifier {
   String _query = '';
   GradeSort _sort = GradeSort.schoolOrder;
   GradeFilter _filter = GradeFilter.all;
+  bool _selectedAllTerms = false;
 
   GradeRepositoryState get data => _data;
   StoredGradeAccount? get account => data.account;
@@ -36,7 +37,13 @@ final class GradesViewModel extends ChangeNotifier {
   String get query => _query;
   GradeSort get sort => _sort;
   GradeFilter get filter => _filter;
-  String? get selectedTermKey => account?.selectedTermKey;
+  String? get selectedTermKey {
+    final stored = account?.selectedTermKey;
+    if (stored != null) return stored;
+    if (_selectedAllTerms) return null;
+    return terms.firstOrNull?.key;
+  }
+
   bool get canRefresh =>
       account != null && _repository.canRefresh(account!.account.scope);
   bool get hasUnassignedTerms =>
@@ -45,9 +52,10 @@ final class GradesViewModel extends ChangeNotifier {
   List<GradeTermGroup> get terms => snapshot?.terms ?? const [];
 
   String get termLabel {
-    if (selectedTermKey == null) return '全部学期';
-    if (selectedTermKey == unassignedGradeTermKey) return '未标注学期';
-    return terms.firstWhere((term) => term.key == selectedTermKey).label;
+    final key = selectedTermKey;
+    if (key == null) return '全部学期';
+    if (key == unassignedGradeTermKey) return '未标注学期';
+    return terms.where((term) => term.key == key).firstOrNull?.label ?? '全部学期';
   }
 
   List<GradeRecord> get visibleRecords {
@@ -140,7 +148,26 @@ final class GradesViewModel extends ChangeNotifier {
 
   Future<void> initialize() => _repository.initialize();
   Future<bool> refresh() => _repository.refresh();
-  Future<bool> selectTerm(String? key) => _repository.selectTerm(key);
+  Future<bool> selectTerm(String? key) async {
+    if (key == null) {
+      final changed = !_selectedAllTerms || account?.selectedTermKey != null;
+      _selectedAllTerms = true;
+      if (account?.selectedTermKey != null) {
+        return _repository.selectTerm(null);
+      }
+      if (changed) notifyListeners();
+      return true;
+    }
+    final previousAll = _selectedAllTerms;
+    _selectedAllTerms = false;
+    final updated = await _repository.selectTerm(key);
+    if (!updated) {
+      _selectedAllTerms = previousAll;
+      notifyListeners();
+    }
+    return updated;
+  }
+
   Future<bool> selectAccount(AccountScope scope) =>
       _repository.selectAccount(scope);
   Future<bool> clearCurrentCache() => _repository.clearCurrentCache();
@@ -148,10 +175,14 @@ final class GradesViewModel extends ChangeNotifier {
   void dismissFailure() => _repository.dismissFailure();
 
   void _onData(GradeRepositoryState next) {
-    if (_data.library.selectedAccount != next.library.selectedAccount) {
+    if (_data.library.selectedAccount != next.library.selectedAccount ||
+        next.snapshot == null) {
       _query = '';
       _filter = GradeFilter.all;
       _sort = GradeSort.schoolOrder;
+      _selectedAllTerms = false;
+    } else if (next.account?.selectedTermKey != null) {
+      _selectedAllTerms = false;
     }
     _data = next;
     notifyListeners();

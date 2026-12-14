@@ -81,6 +81,17 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _exams = ExamsViewModel(
       repository: widget.configuration.exams,
       clock: widget.configuration.clock,
+      preferredTerm: (scope) {
+        final saved = widget.configuration.schedule.state.library.accounts
+            .where((item) => item.account.scope == scope)
+            .firstOrNull;
+        if (saved == null) return null;
+        final key = saved.selectedTermKey;
+        return saved.schedules[key]?.term ??
+            saved.catalog?.terms.where((t) => t.key == key).firstOrNull ??
+            saved.catalog?.selectedTerm;
+      },
+      preferredTermChanges: widget.configuration.schedule.changes,
     );
     _courses = CoursesViewModel(repository: widget.configuration.courses);
     _updateCheck = UpdateCheckViewModel(

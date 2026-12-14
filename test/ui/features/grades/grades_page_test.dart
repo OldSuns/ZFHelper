@@ -50,6 +50,15 @@ void main() {
       body: (model) async {
         expect(find.text('本机保存'), findsOneWidget);
         expect(source.requests, 0);
+        expect(model.selectedTermKey, 'grade-term|2025|12');
+        expect(find.text('高等数学'), findsNothing);
+        expect(find.text('临床实践'), findsOneWidget);
+        await _tap(tester, find.text(term.label));
+        await tester.pumpAndSettle();
+        await _tap(tester, find.text('全部学期'));
+        await tester.pumpAndSettle();
+        expect(model.selectedTermKey, isNull);
+        expect(find.text('高等数学'), findsOneWidget);
         await _tap(tester, find.text('全部学期'));
         await tester.pumpAndSettle();
         await _tap(tester, find.text(term.label).last);
