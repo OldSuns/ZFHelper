@@ -8,7 +8,7 @@ The LXY branch keeps shared application/data ownership while fixing its display 
 
 | Location | Responsibility |
 | --- | --- |
-| [lib/app](../lib/app) | Dependency assembly, four-destination shell, startup restoration, lifecycle, exit handling, and coordinated account-data removal |
+| [lib/app](../lib/app) | Dependency assembly, four-destination shell with academic records sections, startup restoration, lifecycle, exit handling, and coordinated account-data removal |
 | [lib/ui](../lib/ui) | Views for rendering/interaction; ViewModels for page state; shared `AppTheme` and responsive layout rules |
 | [lib/data/repositories](../lib/data/repositories) | Consistent cached business state, authenticated source access, identity projections, refresh/write sequencing, and removal semantics |
 | [lib/data/storage](../lib/data/storage) | SQLite stores, account-scoped saved records, and application persistence codecs |
@@ -39,11 +39,12 @@ SQLite files are placed in the application support directory. They are not crede
 | Imported timetables, term catalogs, calendar/period settings, local adjustments | `zfhelper-timetable.sqlite3`; school/account with term-keyed records |
 | Personal events and completion state | Same timetable database, account-scoped `events_payload`; independent of term |
 | Grade snapshot and selected term filter | `zfhelper-grades.sqlite3`; school/account with school term information retained in the snapshot |
+| Exam snapshot and selected term filter | `zfhelper-exams.sqlite3`; school/account with raw time, source order, and school term information retained in the snapshot |
 | Course rounds, snapshots, selected records, selection operations | `zfhelper-selection.sqlite3`; account scope plus term/round/teaching-class identity where applicable |
 | Android widget and course-notification projection | One private `schedule_widget.json` snapshot; selected timetable account/term only, without credentials or personal events; legacy theme metadata is ignored; display choices use private `schedule_widget_settings.json`, with legacy preferences read only when that file is absent |
 | Android course-notification preferences | Private `schedule_island` preferences for enablement, lead time, dismissal expiry, scheduling status, and errors; no second timetable cache |
 
-SQLite stores serialize operations and use short-lived background isolates. Timetable schema v2 migrates v1 by adding event storage while preserving previous data. Grades and selection use schema v1. Unsupported schemas and malformed data produce explicit errors instead of clearing/recreating the database.
+SQLite stores serialize operations and use short-lived background isolates. Timetable schema v2 migrates v1 by adding event storage while preserving previous data. Grades, exams, and selection use schema v1. Unsupported schemas and malformed data produce explicit errors instead of clearing/recreating the database.
 
 Repositories sequence writes and publish successfully persisted state. A failed write reports its own error without poisoning later explicit retries, and refresh failures retain previously saved business snapshots; school imports and local timetable changes are separate. Logout clears saved login information but retains offline business data. Removal cleans corresponding local records, not school-side enrollment.
 
@@ -96,6 +97,7 @@ Reference evidence includes [NexioSchedule at `2daf4c3`](https://github.com/HaoZ
 ## Protocol evidence and third-party material
 
 - The main protocol reference is [znjhahaha/zhengfang-apk](https://github.com/znjhahaha/zhengfang-apk); [zf-to-ics](https://github.com/zaochih/zf-to-ics) provides cross-checks, and [shangkeschedule](https://github.com/qiqqqqq517/shangkeschedule) informs interface/platform comparisons. Their implementations are clues, not a universal Zhengfang contract.
+- Exam queries follow the supplied sanitized new-Zhengfang evidence from `znjhahaha/zhengfang-apk` commit `bb3b80a` and the standard exam-page structure. Exam paths default to the `kwgl/kscx_cxXsksxxIndex.html` page and query endpoints. The pure-Dart exam gateway validates explicit AJAX pagination and student identity. Exam `xqmc` is a campus field; semester identity uses `xnm`/`xnmc` and `xqm`/`xqmmc`. Raw exam times remain authoritative; phase derivation only applies to strictly validated ranges. Multi-school exam completeness, field availability, and empty-result behavior still require school-side verification; fixtures and offline builds do not prove it.
 - [NexioSchedule](https://github.com/HaoZai000/NexioSchedule) at `2daf4c387ecf298cc78df85004db88bb8d68fb7e` informed occurrence editing, teaching-week selection, today's countdown, weekly detail interactions, and the grouped cards, aligned time rows, and weekday choices in the period generator and course editor. Its AGPL-3.0 source/assets were not incorporated; the Flutter/Dart implementation uses ZFHelper's own models, theme, and persistence.
 - When adapting a protocol, inspect the relevant source and record the revision actually used. Confirm paths, term options, required fields, school restrictions, and result semantics against evidence instead of freezing a copied field catalog in documentation.
 - A public page/script or one school's behavior does not establish authenticated access, enablement, term dates, or compatibility at another school. Only the explicitly requested LXY school/campus preset is built in; other school samples must not become defaults. Reference period-time behavior must not introduce clock clamping/wrapping, overwrite intentional gaps, or create a second display-time model.

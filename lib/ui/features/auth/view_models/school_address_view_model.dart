@@ -48,6 +48,8 @@ final class SchoolAddressViewModel extends ChangeNotifier {
         initialProfile.schedulePeriodsPath != null ||
         initialProfile.gradePagePath != defaults.gradePagePath ||
         initialProfile.gradeQueryPath != defaults.gradeQueryPath ||
+        initialProfile.examPagePath != defaults.examPagePath ||
+        initialProfile.examQueryPath != defaults.examQueryPath ||
         initialProfile.selectionPagePath != defaults.selectionPagePath ||
         initialProfile.webLoginUri != null;
   }
@@ -105,6 +107,8 @@ final class SchoolAddressViewModel extends ChangeNotifier {
       schedulePeriodsPath: initialProfile.schedulePeriodsPath,
       gradePagePath: initialProfile.gradePagePath,
       gradeQueryPath: initialProfile.gradeQueryPath,
+      examPagePath: initialProfile.examPagePath,
+      examQueryPath: initialProfile.examQueryPath,
       selectionPagePath: initialProfile.selectionPagePath,
       webLoginUri: initialProfile.webLoginUri,
     );

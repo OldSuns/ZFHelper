@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../../app/app_identity.dart';
 import '../../courses/view_models/courses_view_model.dart';
 import '../../grades/view_models/grades_view_model.dart';
+import '../../exams/view_models/exams_view_model.dart';
 import '../../schedule/view_models/timetable_view_model.dart';
 import '../../../../data/repositories/release_repository.dart';
 import '../view_models/update_check_view_model.dart';
@@ -16,6 +17,7 @@ class AppSettingsPage extends StatelessWidget {
   const AppSettingsPage({
     required this.timetable,
     required this.grades,
+    required this.exams,
     required this.courses,
     required this.updateCheck,
     super.key,
@@ -23,6 +25,7 @@ class AppSettingsPage extends StatelessWidget {
 
   final TimetableViewModel timetable;
   final GradesViewModel grades;
+  final ExamsViewModel exams;
   final CoursesViewModel courses;
   final UpdateCheckViewModel updateCheck;
 
@@ -35,7 +38,7 @@ class AppSettingsPage extends StatelessWidget {
         title: const Text(appDisplayName),
         scrollable: true,
         content: Text(
-          '${snapshot.data?.version ?? '读取版本中…'}\n\n新正方教务助手，提供课表、选课与成绩查询。',
+          '${snapshot.data?.version ?? '读取版本中…'}\n\n新正方教务助手，提供课表、选课、考试与成绩查询。',
         ),
         actions: [
           TextButton(
@@ -63,12 +66,13 @@ class AppSettingsPage extends StatelessWidget {
           SettingsEntry(
             icon: Icons.storage_outlined,
             title: '本地数据',
-            subtitle: '查看各账号保存的课表、日程、成绩与选课数据',
+            subtitle: '查看各账号保存的课表、日程、考试、成绩与选课数据',
             onTap: () => Navigator.of(context).push<void>(
               MaterialPageRoute(
                 builder: (context) => LocalDataPage(
                   timetable: timetable,
                   grades: grades,
+                  exams: exams,
                   courses: courses,
                 ),
               ),
