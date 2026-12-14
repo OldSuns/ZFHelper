@@ -42,6 +42,8 @@ class _LoginAdvancedSettingsPageState extends State<LoginAdvancedSettingsPage> {
       '作息查询路径（选填）': TextEditingController(text: profile.schedulePeriodsPath),
       '成绩页面路径': TextEditingController(text: profile.gradePagePath),
       '成绩查询路径': TextEditingController(text: profile.gradeQueryPath),
+      '考试页面路径': TextEditingController(text: profile.examPagePath),
+      '考试查询路径': TextEditingController(text: profile.examQueryPath),
       '选课页面路径': TextEditingController(text: profile.selectionPagePath),
     };
     _webAddress = TextEditingController(text: profile.webLoginUri?.toString());
@@ -69,6 +71,8 @@ class _LoginAdvancedSettingsPageState extends State<LoginAdvancedSettingsPage> {
     _paths['作息查询路径（选填）']!.clear();
     _paths['成绩页面路径']!.text = defaults.gradePagePath;
     _paths['成绩查询路径']!.text = defaults.gradeQueryPath;
+    _paths['考试页面路径']!.text = defaults.examPagePath;
+    _paths['考试查询路径']!.text = defaults.examQueryPath;
     _paths['选课页面路径']!.text = defaults.selectionPagePath;
     _webAddress.clear();
     setState(() => _failure = null);
@@ -96,6 +100,8 @@ class _LoginAdvancedSettingsPageState extends State<LoginAdvancedSettingsPage> {
             : _paths['作息查询路径（选填）']!.text.trim(),
         gradePagePath: _paths['成绩页面路径']!.text.trim(),
         gradeQueryPath: _paths['成绩查询路径']!.text.trim(),
+        examPagePath: _paths['考试页面路径']!.text.trim(),
+        examQueryPath: _paths['考试查询路径']!.text.trim(),
         selectionPagePath: _paths['选课页面路径']!.text.trim(),
         webLoginUri: _webAddress.text.trim().isEmpty
             ? null
@@ -196,7 +202,7 @@ class _LoginAdvancedSettingsPageState extends State<LoginAdvancedSettingsPage> {
       const SizedBox(height: 16),
       const Text('常见新正方系统可直接使用默认设置。学校使用不同接口或统一认证时，在这里修改。'),
       const SizedBox(height: 12),
-      const Text('保存连接变更后，该校账号需要重新登录；离线课表、成绩和课程数据会保留。'),
+      const Text('保存连接变更后，该校账号需要重新登录；离线课表、考试、成绩和课程数据会保留。'),
     ],
   );
 

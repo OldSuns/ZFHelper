@@ -22,6 +22,7 @@ import 'package:zfhelper/ui/features/settings/views/update_check_page.dart';
 import 'support/auth_fakes.dart';
 import 'support/schedule_fakes.dart';
 import 'support/grade_fakes.dart';
+import 'support/exam_fixtures.dart';
 import 'support/course_fakes.dart';
 import 'support/settings_fakes.dart';
 import 'support/update_fakes.dart';
@@ -56,6 +57,7 @@ void main() {
           updatePreferences: updatePreferences,
           courses: testCourseRepository(),
           grades: testGradeRepository(),
+          exams: testExamRepository(),
           auth: testAuth(),
           schedule: testScheduleRepository(),
           clock: clock ?? () => DateTime(2026, 9, 12, 13),
@@ -226,13 +228,20 @@ void main() {
     await tester.tap(find.byTooltip('下一周'));
     await tester.pump();
 
-    await tester.tap(navigationLabel('成绩'));
+    await tester.tap(navigationLabel('学业'));
+    await tester.pumpAndSettle();
+    expect(find.text('考试与成绩'), findsOneWidget);
+    expect(find.text('登录后查询考试'), findsOneWidget);
+    await tester.tap(find.text('成绩'));
     await tester.pumpAndSettle();
     expect(find.text('登录后查询成绩'), findsOneWidget);
 
     await tester.tap(navigationLabel('课表'));
     await tester.pumpAndSettle();
     expect(find.text('9月14日 — 9月20日'), findsOneWidget);
+    await tester.tap(navigationLabel('学业'));
+    await tester.pumpAndSettle();
+    expect(find.text('登录后查询成绩'), findsOneWidget);
   });
 
   testWidgets(
@@ -274,7 +283,7 @@ void main() {
             .destinations
             .cast<NavigationDestination>()
             .map((destination) => destination.label),
-        ['课表', '选课', '成绩', '设置'],
+        ['课表', '选课', '学业', '设置'],
       );
       await tester.tap(navigationLabel('选课'));
       await tester.pumpAndSettle();

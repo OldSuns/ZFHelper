@@ -7,6 +7,9 @@ import '../data/repositories/schedule_repository.dart';
 import '../data/repositories/release_repository.dart';
 import '../data/repositories/schedule_source.dart';
 import '../data/repositories/grade_repository.dart';
+import '../data/repositories/exam_repository.dart';
+import '../data/repositories/exam_source.dart';
+import '../data/storage/sqlite_exam_store.dart';
 import '../data/repositories/grade_source.dart';
 import '../data/repositories/course_repository.dart';
 import '../data/repositories/course_source.dart';
@@ -32,6 +35,7 @@ final class AppConfiguration {
     required this.clock,
     required this.schedule,
     required this.grades,
+    required this.exams,
     required this.courses,
     required this.appearance,
     this.scheduleWidgetPlatform,
@@ -100,6 +104,15 @@ final class AppConfiguration {
         runtime: createSelectionRuntime(),
         clock: DateTime.now,
       ),
+      exams: ExamRepository(
+        store: SqliteExamStore(
+          databasePath: () async {
+            final directory = await getApplicationSupportDirectory();
+            return directory.uri.resolve('zfhelper-exams.sqlite3').toFilePath();
+          },
+        ),
+        source: AuthenticatedExamSource(auth: auth, clock: DateTime.now),
+      ),
       grades: GradeRepository(
         store: SqliteGradeStore(
           databasePath: () async {
@@ -131,6 +144,7 @@ final class AppConfiguration {
   final AppClock clock;
   final ScheduleRepository schedule;
   final GradeRepository grades;
+  final ExamRepository exams;
   final CourseRepository courses;
   final ReleaseRepository releases;
   final UpdatePreferencesStore updatePreferences;
@@ -145,9 +159,11 @@ final class AppConfiguration {
       courses.initialize(),
       schedule.initialize(),
       grades.initialize(),
+      exams.initialize(),
     ]);
     if (!courses.state.initialized ||
         !schedule.state.initialized ||
+        !exams.state.initialized ||
         !grades.state.initialized) {
       throw const LoginFailure(
         LoginFailureCode.storage,
@@ -162,6 +178,7 @@ final class AppConfiguration {
         account.account.scope,
       for (final account in grades.state.library.accounts)
         account.account.scope,
+      for (final account in exams.state.library.accounts) account.account.scope,
       for (final operation in courses.state.operations) operation.target.scope,
     }.where((scope) => scope.schoolId == schoolId).toList();
     for (final scope in scopes) {
@@ -181,6 +198,12 @@ final class AppConfiguration {
       throw LoginFailure(
         LoginFailureCode.storage,
         schedule.state.failure?.message ?? '课表数据未能清除，请重试删除账号',
+      );
+    }
+    if (!await exams.removeAccount(scope)) {
+      throw LoginFailure(
+        LoginFailureCode.storage,
+        exams.state.failure?.message ?? '考试数据未能清除，请重试删除账号',
       );
     }
     if (!await grades.removeAccount(scope)) {

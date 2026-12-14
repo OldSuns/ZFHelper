@@ -4,6 +4,7 @@ import 'package:zfhelper/app/app_configuration.dart';
 import 'package:zfhelper/data/repositories/course_source.dart';
 import 'package:zfhelper/data/repositories/grade_repository.dart';
 import 'package:zfhelper/data/repositories/grade_source.dart';
+import 'package:zfhelper/data/repositories/exam_source.dart';
 import 'package:zfhelper/data/repositories/schedule_repository.dart';
 import 'package:zfhelper/data/repositories/schedule_source.dart';
 import 'package:zfhelper/data/storage/schedule_store.dart';
@@ -11,6 +12,7 @@ import 'package:zfhelper/data/storage/schedule_store.dart';
 import '../../support/auth_fakes.dart';
 import '../../support/course_fakes.dart';
 import '../../support/grade_fakes.dart';
+import '../../support/exam_fixtures.dart';
 import '../../support/schedule_fakes.dart';
 import '../../support/settings_fakes.dart';
 
@@ -49,23 +51,29 @@ void main() {
       final courses = testCourseRepository(
         source: AuthenticatedCourseSource(auth: auth, clock: DateTime.now),
       );
+      final exams = testExamRepository(
+        source: AuthenticatedExamSource(auth: auth, clock: DateTime.now),
+      );
       final app = AppConfiguration(
         appearance: testAppearance(),
         auth: auth,
         schedule: schedule,
         grades: grades,
+        exams: exams,
         courses: courses,
         clock: DateTime.now,
       );
       addTearDown(auth.dispose);
       addTearDown(schedule.dispose);
       addTearDown(grades.dispose);
+      addTearDown(exams.dispose);
       addTearDown(courses.dispose);
       addTearDown(app.appearance.dispose);
       await auth.restore();
       await Future.wait([
         schedule.initialize(),
         grades.initialize(),
+        exams.initialize(),
         courses.initialize(),
       ]);
 
@@ -74,6 +82,9 @@ void main() {
         AccountScope? scope,
       ) async {
         final synced = Future.wait([
+          exams.changes.firstWhere(
+            (state) => state.library.selectedAccount == scope,
+          ),
           schedule.changes.firstWhere(
             (state) => state.library.selectedAccount == scope,
           ),
@@ -106,6 +117,7 @@ void main() {
         await select(() => auth.selectAccount(account.scope), account.scope);
         expect(schedule.canRefresh(account.scope), isFalse);
         expect(grades.canRefresh(account.scope), isFalse);
+        expect(exams.canRefresh(account.scope), isFalse);
         expect(courses.canQuery(account.scope), isFalse);
       }
       await select(
@@ -118,6 +130,13 @@ void main() {
         baseUri: testProfile.baseUri,
       );
       final renamedCaches = Future.wait([
+        exams.changes.firstWhere(
+          (state) => state.library.accounts
+              .where(
+                (item) => item.account.scope.schoolId == testProfile.school.id,
+              )
+              .every((item) => item.account.schoolName == renamed.name),
+        ),
         schedule.changes.firstWhere(
           (s) => s.library.accounts
               .where((a) => a.account.scope.schoolId == testProfile.school.id)
@@ -155,6 +174,10 @@ void main() {
         accounts.last.scope,
       );
       expect(auth.state.accounts.single.scope, accounts.last.scope);
+      expect(
+        exams.state.library.accounts.single.account.scope,
+        accounts.last.scope,
+      );
 
       final emptySchool = SchoolConnection.create(
         name: '未登录的学校',

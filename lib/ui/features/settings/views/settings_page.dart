@@ -5,6 +5,7 @@ import 'jwxt_browser_page.dart';
 import '../../auth/view_models/auth_view_model.dart';
 import '../../courses/view_models/courses_view_model.dart';
 import '../../grades/view_models/grades_view_model.dart';
+import '../../exams/view_models/exams_view_model.dart';
 import '../../schedule/view_models/timetable_view_model.dart';
 import '../view_models/appearance_view_model.dart';
 import '../view_models/schedule_island_view_model.dart';
@@ -22,6 +23,7 @@ class SettingsPage extends StatelessWidget {
     required this.appearance,
     required this.timetable,
     required this.grades,
+    required this.exams,
     required this.courses,
     required this.updateCheck,
     this.scheduleWidget,
@@ -33,6 +35,7 @@ class SettingsPage extends StatelessWidget {
   final AppearanceViewModel appearance;
   final TimetableViewModel timetable;
   final GradesViewModel grades;
+  final ExamsViewModel exams;
   final CoursesViewModel courses;
   final UpdateCheckViewModel updateCheck;
   final ScheduleWidgetViewModel? scheduleWidget;
@@ -120,6 +123,7 @@ class SettingsPage extends StatelessWidget {
                     builder: (context) => AppSettingsPage(
                       timetable: timetable,
                       grades: grades,
+                      exams: exams,
                       courses: courses,
                       updateCheck: updateCheck,
                     ),

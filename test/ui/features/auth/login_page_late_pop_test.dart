@@ -11,6 +11,7 @@ import 'package:zfhelper/ui/features/settings/views/account_settings_page.dart';
 import '../../../support/auth_fakes.dart';
 import '../../../support/schedule_fakes.dart';
 import '../../../support/grade_fakes.dart';
+import '../../../support/exam_fixtures.dart';
 import '../../../support/course_fakes.dart';
 import '../../../support/settings_fakes.dart';
 
@@ -43,6 +44,7 @@ void main() {
           appearance: testAppearance(),
           courses: testCourseRepository(),
           grades: testGradeRepository(),
+          exams: testExamRepository(),
           schedule: testScheduleRepository(),
           auth: auth,
           clock: () => DateTime(2026, 9, 12, 13),

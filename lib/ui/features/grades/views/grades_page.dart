@@ -14,20 +14,27 @@ class GradesPage extends StatefulWidget {
     required this.viewModel,
     required this.schoolName,
     required this.onOpenSettings,
+    this.embedded = false,
+    this.active = true,
     super.key,
   });
 
   final GradesViewModel viewModel;
   final String schoolName;
   final VoidCallback onOpenSettings;
+  final bool embedded;
+  final bool active;
 
   @override
-  State<GradesPage> createState() => _GradesPageState();
+  State<GradesPage> createState() => GradesPageState();
 }
 
 enum _GradeAction { accounts, clear }
 
-class _GradesPageState extends State<GradesPage> {
+class GradesPageState extends State<GradesPage> {
+  Future<void> refresh() => _refresh();
+  Future<void> chooseAccount() => _chooseAccount();
+  Future<void> clearCache() => _clearCache();
   static const _workspaceMinHeight = 440.0;
 
   final _scroll = ScrollController();
@@ -114,7 +121,7 @@ class _GradesPageState extends State<GradesPage> {
   }
 
   void _message(String text) {
-    if (!mounted) return;
+    if (!mounted || !widget.active) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
@@ -282,29 +289,29 @@ class _GradesPageState extends State<GradesPage> {
     listenable: model,
     builder: (context, _) {
       final records = model.visibleRecords;
-      return SafeArea(
-        bottom: false,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final textScale = (MediaQuery.textScalerOf(context).scale(14) / 14)
-                .clamp(1.0, double.infinity);
-            final availableWidth = constraints.maxWidth.clamp(
-              0.0,
-              AppLayout.workspaceMaxWidth,
-            );
-            final effectiveWidth = availableWidth / textScale;
-            final useTable =
-                effectiveWidth >= AppLayout.workspaceListMinWidth &&
-                constraints.maxHeight >= _workspaceMinHeight * textScale;
-            return useTable
-                ? _workspace(
-                    records,
-                    showDetails: effectiveWidth >= AppLayout.workspaceMinWidth,
-                  )
-                : _mobileList(records);
-          },
-        ),
+      final content = LayoutBuilder(
+        builder: (context, constraints) {
+          final textScale = (MediaQuery.textScalerOf(context).scale(14) / 14)
+              .clamp(1.0, double.infinity);
+          final availableWidth = constraints.maxWidth.clamp(
+            0.0,
+            AppLayout.workspaceMaxWidth,
+          );
+          final effectiveWidth = availableWidth / textScale;
+          final useTable =
+              effectiveWidth >= AppLayout.workspaceListMinWidth &&
+              constraints.maxHeight >= _workspaceMinHeight * textScale;
+          return useTable
+              ? _workspace(
+                  records,
+                  showDetails: effectiveWidth >= AppLayout.workspaceMinWidth,
+                )
+              : _mobileList(records);
+        },
       );
+      return widget.embedded
+          ? content
+          : SafeArea(bottom: false, child: content);
     },
   );
 
@@ -317,7 +324,7 @@ class _GradesPageState extends State<GradesPage> {
       physics: const AlwaysScrollableScrollPhysics(),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: [
-        SliverToBoxAdapter(child: _header()),
+        if (!widget.embedded) SliverToBoxAdapter(child: _header()),
         if (model.data.refreshing)
           const SliverToBoxAdapter(
             child: LinearProgressIndicator(
@@ -478,7 +485,7 @@ class _GradesPageState extends State<GradesPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _header(workspace: true),
+        if (!widget.embedded) _header(workspace: true),
         if (model.data.refreshing)
           const Padding(
             padding: EdgeInsets.only(bottom: 8),

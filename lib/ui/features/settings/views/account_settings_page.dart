@@ -76,7 +76,7 @@ class AccountSettingsPage extends StatelessWidget {
       context,
       title: '移除本机账号？',
       message:
-          '将移除 ${account.account.loginName} 的登录信息、课表、成绩、课程缓存和本地选课记录。学校配置会保留。',
+          '将移除 ${account.account.loginName} 的登录信息、课表、考试、成绩、课程缓存和本地选课记录。学校配置会保留。',
     );
     if (!confirmed) return;
     if (!await viewModel.removeAccount(account.scope) || !context.mounted) {
@@ -92,7 +92,8 @@ class AccountSettingsPage extends StatelessWidget {
     final confirmed = await _confirmRemoval(
       context,
       title: '移除学校？',
-      message: '将移除「${profile.name}」及其所有本机账号、登录信息、课表、成绩、课程缓存和本地选课记录。其他学校不受影响。',
+      message:
+          '将移除「${profile.name}」及其所有本机账号、登录信息、课表、考试、成绩、课程缓存和本地选课记录。其他学校不受影响。',
     );
     if (!confirmed) return;
     if (!await viewModel.removeSchool(profile.school.id) || !context.mounted) {

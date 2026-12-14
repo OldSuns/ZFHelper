@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../../data/repositories/grade_repository.dart';
+import '../../../../data/repositories/exam_repository.dart';
+import '../../exams/view_models/exams_view_model.dart';
 import '../../../../data/repositories/schedule_repository.dart';
 import '../../../../data/storage/academic_account.dart';
 import '../../../core/app_theme.dart';
@@ -12,12 +14,14 @@ class LocalDataPage extends StatelessWidget {
   const LocalDataPage({
     required this.timetable,
     required this.grades,
+    required this.exams,
     required this.courses,
     super.key,
   });
 
   final TimetableViewModel timetable;
   final GradesViewModel grades;
+  final ExamsViewModel exams;
   final CoursesViewModel courses;
 
   @override
@@ -30,7 +34,7 @@ class LocalDataPage extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 900),
           child: ListenableBuilder(
-            listenable: Listenable.merge([timetable, grades, courses]),
+            listenable: Listenable.merge([timetable, exams, grades, courses]),
             builder: (context, _) => ListView(
               padding: const EdgeInsets.all(AppLayout.workspacePadding),
               children: [
@@ -56,6 +60,28 @@ class LocalDataPage extends StatelessWidget {
                         updates: saved.schedules.values.map(
                           (item) => item.fetchedAt,
                         ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: AppLayout.sectionGap),
+                _CacheSection(
+                  title: '考试',
+                  loading: exams.data.loading,
+                  failure: exams.data.failure?.kind == ExamFailureKind.storage
+                      ? exams.data.failure?.message
+                      : null,
+                  onRetry: exams.retryLocalLoad,
+                  children: [
+                    for (final saved in exams.data.library.accounts)
+                      _CacheAccount(
+                        account: saved.account,
+                        summary: saved.snapshot == null
+                            ? '尚未查询考试'
+                            : '${saved.snapshot!.records.length} 场考试',
+                        updates: [
+                          if (saved.snapshot case final snapshot?)
+                            snapshot.fetchedAt,
+                        ],
                       ),
                   ],
                 ),
