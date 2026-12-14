@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/academic_controls.dart';
 import '../../../core/app_theme.dart';
 import '../../../core/sliding_segmented_control.dart';
 import '../../exams/view_models/exams_view_model.dart';
@@ -8,10 +9,6 @@ import '../view_models/grades_view_model.dart';
 import 'grades_page.dart';
 
 enum AcademicSection { exams, grades }
-
-enum _GradeMenuAction { accounts, clear }
-
-enum _ExamMenuAction { search, sortTime, sortSchoolOrder, clear }
 
 class AcademicRecordsPage extends StatefulWidget {
   const AcademicRecordsPage({
@@ -68,7 +65,7 @@ class _AcademicRecordsPageState extends State<AcademicRecordsPage> {
                     builder: (context, _) => Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _header(context, wide),
+                        _header(context),
                         const SizedBox(height: 10),
                         SizedBox(
                           width: wide ? 280 : double.infinity,
@@ -162,32 +159,14 @@ class _AcademicRecordsPageState extends State<AcademicRecordsPage> {
     );
   }
 
-  Widget _header(BuildContext context, bool wide) {
+  Widget _header(BuildContext context) {
     final exams = widget.exams;
     final grades = widget.grades;
     final account = _exams ? exams.account?.account : grades.account?.account;
     final label = account == null
         ? widget.schoolName
         : '${account.schoolName} · ${account.accountName}';
-    final title = _exams ? '考试' : '成绩';
-    final loading = _exams ? exams.data.loading : grades.data.loading;
-    final busy =
-        loading || (_exams ? exams.data.refreshing : grades.data.refreshing);
-    final connected = _exams ? exams.canRefresh : grades.canRefresh;
-    final saved = _exams ? exams.snapshot != null : grades.snapshot != null;
-    final hasExamRecords = exams.snapshot?.records.isNotEmpty ?? false;
-    final hasGradeAccounts = grades.data.library.accounts.isNotEmpty;
-    final action = connected ? '更新$title' : '登录后更新$title';
     final theme = Theme.of(context);
-
-    void refresh() {
-      if (!connected) return widget.onOpenSettings();
-      if (_exams) {
-        _examKey.currentState?.refresh();
-      } else {
-        _gradeKey.currentState?.refresh();
-      }
-    }
 
     return Row(
       children: [
@@ -203,101 +182,171 @@ class _AcademicRecordsPageState extends State<AcademicRecordsPage> {
                 ),
               ),
               const SizedBox(height: 2),
-              Tooltip(
-                message: account == null
-                    ? label
-                    : '$label · ${account.loginName}',
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
             ],
           ),
         ),
-        if (wide)
-          FilledButton.tonalIcon(
-            onPressed: busy ? null : refresh,
-            icon: const Icon(Icons.sync_rounded),
-            label: Text(action),
-          )
-        else
-          IconButton(
-            tooltip: action,
-            visualDensity: VisualDensity.compact,
-            onPressed: busy ? null : refresh,
-            icon: const Icon(Icons.sync_rounded),
-          ),
-        if (_exams)
-          PopupMenuButton<_ExamMenuAction>(
-            tooltip: '考试菜单',
-            style: const ButtonStyle(visualDensity: VisualDensity.compact),
-            onSelected: (choice) => switch (choice) {
-              _ExamMenuAction.search => _examKey.currentState?.openSearch(),
-              _ExamMenuAction.sortTime => exams.setSort(ExamSort.time),
-              _ExamMenuAction.sortSchoolOrder => exams.setSort(
-                ExamSort.schoolOrder,
-              ),
-              _ExamMenuAction.clear => _examKey.currentState?.clearCache(),
-            },
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                value: _ExamMenuAction.search,
-                enabled: !loading && hasExamRecords,
-                child: const Row(
-                  children: [
-                    Icon(Icons.search_rounded, size: 19),
-                    SizedBox(width: 10),
-                    Text('搜索考试'),
-                  ],
-                ),
-              ),
-              const PopupMenuDivider(),
-              CheckedPopupMenuItem(
-                value: _ExamMenuAction.sortTime,
-                enabled: !loading && hasExamRecords,
-                checked: exams.sort == ExamSort.time,
-                child: const Text('按考试时间排序'),
-              ),
-              CheckedPopupMenuItem(
-                value: _ExamMenuAction.sortSchoolOrder,
-                enabled: !loading && hasExamRecords,
-                checked: exams.sort == ExamSort.schoolOrder,
-                child: const Text('按学校顺序排序'),
-              ),
-              const PopupMenuDivider(),
-              PopupMenuItem(
-                value: _ExamMenuAction.clear,
-                enabled: !busy && saved,
-                child: const Text('清除本机考试'),
-              ),
-            ],
-          )
-        else
-          PopupMenuButton<_GradeMenuAction>(
-            tooltip: '成绩菜单',
-            style: const ButtonStyle(visualDensity: VisualDensity.compact),
-            onSelected: (choice) => choice == _GradeMenuAction.accounts
-                ? _gradeKey.currentState?.chooseAccount()
-                : _gradeKey.currentState?.clearCache(),
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                value: _GradeMenuAction.accounts,
-                enabled: !loading && hasGradeAccounts,
-                child: const Text('本机保存的成绩'),
-              ),
-              PopupMenuItem(
-                value: _GradeMenuAction.clear,
-                enabled: !busy && saved,
-                child: const Text('清除本机成绩'),
-              ),
-            ],
-          ),
+        AcademicPopoverButton(
+          key: ValueKey(_exams ? 'exams-menu-btn' : 'grades-menu-btn'),
+          tooltip: _exams ? '考试菜单' : '成绩菜单',
+          listenable: _exams ? exams : grades,
+          menuBuilder: _exams ? _examMenuItems : _gradeMenuItems,
+        ),
       ],
     );
   }
+
+  List<Widget> _examMenuItems(BuildContext context, VoidCallback close) {
+    final exams = widget.exams;
+    final loading = exams.data.loading;
+    final busy = loading || exams.data.refreshing;
+    final connected = exams.canRefresh;
+    final saved = exams.snapshot != null;
+    final hasRecords = exams.snapshot?.records.isNotEmpty ?? false;
+    final sortEnabled = !loading && hasRecords;
+    return [
+      AcademicPopoverItem(
+        icon: Icons.sync_rounded,
+        label: connected ? '更新考试' : '登录后更新考试',
+        trailing: _updatedLabel(exams.snapshot?.fetchedAt, exams.now),
+        accent: true,
+        onTap: busy
+            ? null
+            : () {
+                close();
+                if (!connected) {
+                  widget.onOpenSettings();
+                } else {
+                  _examKey.currentState?.refresh();
+                }
+              },
+      ),
+      AcademicPopoverItem(
+        icon: Icons.search_rounded,
+        label: '搜索考试',
+        trailing: '课程 / 考场',
+        onTap: sortEnabled
+            ? () {
+                close();
+                _examKey.currentState?.openSearch();
+              }
+            : null,
+      ),
+      const AcademicPopoverDivider(),
+      const AcademicPopoverSectionLabel('排序方式'),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        child: IgnorePointer(
+          ignoring: !sortEnabled,
+          child: Opacity(
+            opacity: sortEnabled ? 1 : 0.45,
+            child: SlidingSegmentedControl<ExamSort>(
+              values: const [ExamSort.time, ExamSort.schoolOrder],
+              selected: exams.sort,
+              onChanged: exams.setSort,
+              compact: true,
+              outlined: true,
+              itemBuilder: (_, sort, _) => Text(
+                sort == ExamSort.time ? '按考试时间' : '按学校顺序',
+                maxLines: 1,
+                softWrap: false,
+              ),
+            ),
+          ),
+        ),
+      ),
+      const AcademicPopoverDivider(),
+      AcademicPopoverItem(
+        icon: Icons.delete_outline_rounded,
+        label: '清除本机考试',
+        danger: true,
+        onTap: !busy && saved
+            ? () {
+                close();
+                _examKey.currentState?.clearCache();
+              }
+            : null,
+      ),
+    ];
+  }
+
+  List<Widget> _gradeMenuItems(BuildContext context, VoidCallback close) {
+    final grades = widget.grades;
+    final loading = grades.data.loading;
+    final busy = loading || grades.data.refreshing;
+    final connected = grades.canRefresh;
+    final saved = grades.snapshot != null;
+    final hasAccounts = grades.data.library.accounts.isNotEmpty;
+    return [
+      AcademicPopoverItem(
+        icon: Icons.sync_rounded,
+        label: connected ? '更新成绩' : '登录后更新成绩',
+        trailing: _updatedLabel(grades.snapshot?.fetchedAt, widget.exams.now),
+        accent: true,
+        onTap: busy
+            ? null
+            : () {
+                close();
+                if (!connected) {
+                  widget.onOpenSettings();
+                } else {
+                  _gradeKey.currentState?.refresh();
+                }
+              },
+      ),
+      AcademicPopoverItem(
+        icon: Icons.people_outline_rounded,
+        label: '本机保存的成绩',
+        trailing: '切换账号',
+        onTap: !loading && hasAccounts
+            ? () {
+                close();
+                _gradeKey.currentState?.chooseAccount();
+              }
+            : null,
+      ),
+      AcademicPopoverItem(
+        icon: Icons.info_outline_rounded,
+        label: '成绩与统计说明',
+        onTap: loading
+            ? null
+            : () {
+                close();
+                _gradeKey.currentState?.showInformation();
+              },
+      ),
+      const AcademicPopoverDivider(),
+      AcademicPopoverItem(
+        icon: Icons.delete_outline_rounded,
+        label: '清除本机成绩',
+        danger: true,
+        onTap: !busy && saved
+            ? () {
+                close();
+                _gradeKey.currentState?.clearCache();
+              }
+            : null,
+      ),
+    ];
+  }
+}
+
+String _updatedLabel(DateTime? fetchedAt, DateTime now) {
+  if (fetchedAt == null) return '尚未查询';
+  final local = fetchedAt.toLocal();
+  final today = now.toLocal();
+  String pad(int n) => n.toString().padLeft(2, '0');
+  if (local.year == today.year &&
+      local.month == today.month &&
+      local.day == today.day) {
+    return '${pad(local.hour)}:${pad(local.minute)} 更新';
+  }
+  return '${pad(local.month)}/${pad(local.day)} 更新';
 }

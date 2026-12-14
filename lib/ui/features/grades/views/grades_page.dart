@@ -35,6 +35,7 @@ enum _GradeAction { accounts, clear }
 class GradesPageState extends State<GradesPage> {
   Future<void> refresh() => _refresh();
   Future<void> chooseAccount() => _chooseAccount();
+  Future<void> showInformation() => _showInformation();
   Future<void> clearCache() => _clearCache();
   static const _workspaceMinHeight = 440.0;
 
@@ -636,31 +637,14 @@ class GradesPageState extends State<GradesPage> {
     );
   }
 
-  Widget _termBar() => Row(
-    children: [
-      Expanded(
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: AcademicTermButton(
-            label: model.termLabel,
-            tooltip: model.termLabel,
-            highlighted: model.selectedTermKey != null,
-            onTap: _chooseTerm,
-          ),
-        ),
-      ),
-      const SizedBox(width: 8),
-      Tooltip(
-        message:
-            '正在查看本机保存的成绩\n'
-            '更新时间：${_savedAt(model.snapshot!.fetchedAt)}',
-        child: Text(
-          '本机保存',
-          style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-        ),
-      ),
-    ],
+  Widget _termBar() => Align(
+    alignment: Alignment.centerLeft,
+    child: AcademicTermButton(
+      label: model.termLabel,
+      tooltip: model.termLabel,
+      highlighted: model.selectedTermKey != null,
+      onTap: _chooseTerm,
+    ),
   );
 
   Widget _searchBar() => Row(
@@ -845,93 +829,90 @@ class _SummaryStrip extends StatelessWidget {
       ),
       ('参考加权绩点', summary.weightedGradePoint?.toStringAsFixed(2) ?? '暂无'),
     ];
-    return Tooltip(
-      message: '查看统计范围与计算口径',
-      child: Material(
-        color: colors.surfaceContainer,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: colors.outlineVariant),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: compact
-                ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8)
-                : const EdgeInsets.all(12),
-            child: compact
-                ? Wrap(
-                    spacing: 24,
-                    runSpacing: 8,
-                    children: [
-                      for (final metric in metrics)
-                        Text.rich(
-                          TextSpan(
-                            children: [
-                              TextSpan(
-                                text: '${metric.$1}  ',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                ),
+    return Material(
+      color: colors.surfaceContainer,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: colors.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: compact
+              ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8)
+              : const EdgeInsets.all(12),
+          child: compact
+              ? Wrap(
+                  spacing: 24,
+                  runSpacing: 8,
+                  children: [
+                    for (final metric in metrics)
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: '${metric.$1}  ',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
                               ),
-                              TextSpan(
-                                text: metric.$2,
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  )
-                : LayoutBuilder(
-                    builder: (context, constraints) {
-                      final columns =
-                          constraints.maxWidth >=
-                              MediaQuery.textScalerOf(context).scale(280)
-                          ? 3
-                          : 2;
-                      final width =
-                          (constraints.maxWidth - (columns - 1) * 12) / columns;
-                      return Wrap(
-                        spacing: 12,
-                        runSpacing: 8,
-                        children: [
-                          for (final metric in metrics)
-                            SizedBox(
-                              width: width,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    metric.$2,
-                                    style: theme.textTheme.titleLarge?.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    metric.$1,
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: colors.onSurfaceVariant,
-                                    ),
-                                  ),
+                            ),
+                            TextSpan(
+                              text: metric.$2,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
                                 ],
                               ),
                             ),
-                        ],
-                      );
-                    },
-                  ),
-          ),
+                          ],
+                        ),
+                      ),
+                  ],
+                )
+              : LayoutBuilder(
+                  builder: (context, constraints) {
+                    final columns =
+                        constraints.maxWidth >=
+                            MediaQuery.textScalerOf(context).scale(280)
+                        ? 3
+                        : 2;
+                    final width =
+                        (constraints.maxWidth - (columns - 1) * 12) / columns;
+                    return Wrap(
+                      spacing: 12,
+                      runSpacing: 8,
+                      children: [
+                        for (final metric in metrics)
+                          SizedBox(
+                            width: width,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  metric.$2,
+                                  style: theme.textTheme.titleLarge?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  metric.$1,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
         ),
       ),
     );

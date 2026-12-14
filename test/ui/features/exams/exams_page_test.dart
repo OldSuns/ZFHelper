@@ -71,18 +71,27 @@ void main() {
         '音乐',
       ]);
 
-      await t.tap(find.byTooltip('考试菜单'));
+      await t.tap(find.byKey(const ValueKey('exams-menu-btn')));
       await t.pump();
       await t.pump(const Duration(milliseconds: 500));
       expect(find.text('本机保存的考试'), findsNothing);
-      expect(find.text('按考试时间排序'), findsOneWidget);
-      expect(find.text('按学校顺序排序'), findsOneWidget);
+      expect(find.text('更新考试'), findsOneWidget);
+      expect(find.text('按考试时间'), findsOneWidget);
+      expect(find.text('按学校顺序'), findsOneWidget);
       await t.tap(find.text('搜索考试'));
       await t.pump();
       await t.pump(const Duration(milliseconds: 500));
       await t.enterText(find.byType(TextField), '数学');
       await t.pump(const Duration(milliseconds: 500));
       await t.tap(find.text('成绩'));
+      await t.pump(const Duration(milliseconds: 500));
+      await t.tap(find.byKey(const ValueKey('grades-menu-btn')));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 500));
+      expect(find.text('登录后更新成绩'), findsOneWidget);
+      expect(find.text('本机保存的成绩'), findsOneWidget);
+      expect(find.text('成绩与统计说明'), findsOneWidget);
+      await t.tapAt(const Offset(10, 10));
       await t.pump(const Duration(milliseconds: 500));
       await t.tap(find.text('考试'));
       await t.pump(const Duration(milliseconds: 500));

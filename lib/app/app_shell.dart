@@ -352,6 +352,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                         icon: Icon(destination.icon),
                         selectedIcon: Icon(destination.selectedIcon),
                         label: destination.label,
+                        tooltip: '',
                       ),
                   ],
                 ),
