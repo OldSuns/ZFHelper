@@ -36,6 +36,7 @@ final class GradesViewModel extends ChangeNotifier {
   bool _pendingAllTerms = false;
   bool _pendingNonNullTerm = false;
   int _termSelectionEpoch = 0;
+  int _accountEpoch = 0;
   bool _disposed = false;
   List<GradeRecord>? _visible;
   GradeSummary? _summary;
@@ -170,6 +171,7 @@ final class GradesViewModel extends ChangeNotifier {
   Future<bool> selectTerm(String? key) async {
     final scope = account?.account.scope;
     final epoch = ++_termSelectionEpoch;
+    final accountEpoch = _accountEpoch;
     if (key == null) {
       final mustPersist =
           account?.selectedTermKey != null ||
@@ -183,11 +185,12 @@ final class GradesViewModel extends ChangeNotifier {
         _pendingAllTerms = true;
         final updated = await _repository.selectTerm(null);
         if (_disposed) return updated;
+        final sameAccount =
+            accountEpoch == _accountEpoch && account?.account.scope == scope;
+        if (updated && sameAccount) _committedAllTerms = true;
         if (epoch == _termSelectionEpoch) {
           _pendingAllTerms = false;
-          if (updated) {
-            _committedAllTerms = true;
-          } else if (account?.account.scope == scope) {
+          if (!updated && sameAccount) {
             _selectedAllTerms = account?.selectedTermKey != null
                 ? false
                 : _committedAllTerms;
@@ -208,11 +211,12 @@ final class GradesViewModel extends ChangeNotifier {
     _invalidateView();
     final updated = await _repository.selectTerm(key);
     if (_disposed) return updated;
+    final sameAccount =
+        accountEpoch == _accountEpoch && account?.account.scope == scope;
+    if (updated && sameAccount) _committedAllTerms = false;
     if (epoch == _termSelectionEpoch) {
       _pendingNonNullTerm = false;
-      if (updated) {
-        _committedAllTerms = false;
-      } else if (account?.account.scope == scope) {
+      if (!updated && sameAccount) {
         _selectedAllTerms = account?.selectedTermKey != null
             ? false
             : _committedAllTerms;
@@ -240,6 +244,7 @@ final class GradesViewModel extends ChangeNotifier {
       _pendingAllTerms = false;
       _pendingNonNullTerm = false;
       _termSelectionEpoch++;
+      _accountEpoch++;
     } else if (next.account?.selectedTermKey != null && !_pendingAllTerms) {
       _selectedAllTerms = false;
       _committedAllTerms = false;

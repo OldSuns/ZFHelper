@@ -117,7 +117,11 @@ T? _execute<T>(
       } else if (database.userVersion != 1 ||
           tables.length != 1 ||
           tables.single['sql'] != spec.schema) {
-        throw spec.error('${spec.label}数据库版本或结构无法识别，原文件已保留。');
+        throw spec.error(
+          op == _PayloadOp.reset
+              ? '无法重置${spec.label}本地数据，请检查应用数据目录后重试。'
+              : '${spec.label}数据库版本或结构无法识别，原文件已保留。',
+        );
       }
       T? result;
       if (op == _PayloadOp.read) {
@@ -144,9 +148,17 @@ T? _execute<T>(
       }
     }
   } on SqliteException {
-    throw spec.error('${spec.label}本地数据读写失败，原数据已保留。');
+    throw spec.error(
+      op == _PayloadOp.reset
+          ? '无法重置${spec.label}本地数据，请检查应用数据目录后重试。'
+          : '${spec.label}本地数据读写失败，原数据已保留。',
+    );
   } on FileSystemException {
-    throw spec.error('无法访问${spec.label}数据库，请检查应用数据目录。');
+    throw spec.error(
+      op == _PayloadOp.reset
+          ? '无法重置${spec.label}本地数据，请检查应用数据目录后重试。'
+          : '无法访问${spec.label}数据库，请检查应用数据目录。',
+    );
   } on FormatException {
     throw spec.error('本地${spec.label}数据格式无效，原数据已保留。');
   }

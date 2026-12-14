@@ -384,7 +384,6 @@ final class AcademicSnapshotCoordinator<
     if (!_initialized || _closed) return false;
     var succeeded = false;
     await write(() async {
-      if (_closed) return;
       _failure = null;
       try {
         await action();
