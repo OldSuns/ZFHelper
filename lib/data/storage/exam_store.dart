@@ -38,6 +38,7 @@ final class ExamLibrary {
 abstract interface class ExamStore {
   Future<ExamLibrary> read();
   Future<void> write(ExamLibrary library);
+  Future<void> reset();
   Future<void> close();
 }
 

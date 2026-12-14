@@ -167,20 +167,48 @@ class ExamsPageState extends State<ExamsPage> {
   }
 
   Future<void> clearCache() async {
-    final previous = model.account;
+    final owner = model;
+    final previous = owner.account;
     if (previous == null || previous.snapshot == null) return;
     if (!await _confirm(
           '清除本机考试？',
           '将移除 ${previous.account.schoolName} · ${previous.account.accountName} 的本机考试安排。学校记录不受影响。',
           '清除本机考试',
         ) ||
-        !mounted) {
+        !mounted ||
+        !widget.active ||
+        model != owner) {
       return;
     }
-    if (model.account != previous) return _message('账号或考试数据已变化，请重新确认');
-    if (await model.clearCurrentCache()) {
+    if (owner.account != previous) return _message('账号或考试数据已变化，请重新确认');
+    if (await owner.clearCurrentCache()) {
+      if (!mounted ||
+          model != owner ||
+          owner.account?.account.scope != previous.account.scope) {
+        return;
+      }
       _closeSearch();
       _message('该账号的本机考试已清除');
+    }
+  }
+
+  Future<void> _resetCorruptedCache() async {
+    final owner = model;
+    if (!await _confirm(
+          '重置损坏的考试缓存？',
+          '将清空并重建本机已损坏的考试缓存文件，会影响本机所有账号的考试缓存。课表、成绩、选课及学校记录不受影响。',
+          '重置损坏缓存',
+        ) ||
+        !mounted ||
+        !widget.active ||
+        model != owner) {
+      return;
+    }
+    if (await owner.resetCorruptedCache() &&
+        mounted &&
+        widget.active &&
+        model == owner) {
+      _message('损坏的考试缓存已重置');
     }
   }
 
@@ -372,9 +400,24 @@ class ExamsPageState extends State<ExamsPage> {
               ],
             ),
             if (failure.kind == ExamFailureKind.storage)
-              TextButton(
-                onPressed: model.data.loading ? null : model.retryLocalLoad,
-                child: const Text('重新读取本机考试'),
+              Wrap(
+                spacing: 8,
+                children: [
+                  TextButton(
+                    onPressed: model.data.loading ? null : model.retryLocalLoad,
+                    child: const Text('重新读取本机考试'),
+                  ),
+                  if (!model.data.initialized)
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        foregroundColor: colors.error,
+                      ),
+                      onPressed: model.data.loading
+                          ? null
+                          : _resetCorruptedCache,
+                      child: const Text('重置损坏缓存'),
+                    ),
+                ],
               ),
           ],
         ),

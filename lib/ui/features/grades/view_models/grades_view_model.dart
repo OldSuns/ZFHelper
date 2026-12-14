@@ -32,6 +32,11 @@ final class GradesViewModel extends ChangeNotifier {
   GradeSort _sort = GradeSort.schoolOrder;
   GradeFilter _filter = GradeFilter.all;
   bool _selectedAllTerms = false;
+  bool _committedAllTerms = false;
+  bool _pendingAllTerms = false;
+  bool _pendingNonNullTerm = false;
+  int _termSelectionEpoch = 0;
+  bool _disposed = false;
   List<GradeRecord>? _visible;
   GradeSummary? _summary;
 
@@ -163,24 +168,57 @@ final class GradesViewModel extends ChangeNotifier {
   Future<void> initialize() => _repository.initialize();
   Future<bool> refresh() => _repository.refresh();
   Future<bool> selectTerm(String? key) async {
+    final scope = account?.account.scope;
+    final epoch = ++_termSelectionEpoch;
     if (key == null) {
+      final mustPersist =
+          account?.selectedTermKey != null ||
+          _pendingNonNullTerm ||
+          _pendingAllTerms;
       final changed = !_selectedAllTerms || account?.selectedTermKey != null;
       _selectedAllTerms = true;
+      _pendingNonNullTerm = false;
       _invalidateView();
-      if (account?.selectedTermKey != null) {
-        return _repository.selectTerm(null);
+      if (mustPersist) {
+        _pendingAllTerms = true;
+        final updated = await _repository.selectTerm(null);
+        if (_disposed) return updated;
+        if (epoch == _termSelectionEpoch) {
+          _pendingAllTerms = false;
+          if (updated) {
+            _committedAllTerms = true;
+          } else if (account?.account.scope == scope) {
+            _selectedAllTerms = account?.selectedTermKey != null
+                ? false
+                : _committedAllTerms;
+            _invalidateView();
+            notifyListeners();
+          }
+        }
+        return updated;
       }
+      _pendingAllTerms = false;
+      _committedAllTerms = true;
       if (changed) notifyListeners();
       return true;
     }
-    final previousAll = _selectedAllTerms;
+    _pendingAllTerms = false;
+    _pendingNonNullTerm = true;
     _selectedAllTerms = false;
     _invalidateView();
     final updated = await _repository.selectTerm(key);
-    if (!updated) {
-      _selectedAllTerms = previousAll;
-      _invalidateView();
-      notifyListeners();
+    if (_disposed) return updated;
+    if (epoch == _termSelectionEpoch) {
+      _pendingNonNullTerm = false;
+      if (updated) {
+        _committedAllTerms = false;
+      } else if (account?.account.scope == scope) {
+        _selectedAllTerms = account?.selectedTermKey != null
+            ? false
+            : _committedAllTerms;
+        _invalidateView();
+        notifyListeners();
+      }
     }
     return updated;
   }
@@ -198,8 +236,13 @@ final class GradesViewModel extends ChangeNotifier {
       _filter = GradeFilter.all;
       _sort = GradeSort.schoolOrder;
       _selectedAllTerms = false;
-    } else if (next.account?.selectedTermKey != null) {
+      _committedAllTerms = false;
+      _pendingAllTerms = false;
+      _pendingNonNullTerm = false;
+      _termSelectionEpoch++;
+    } else if (next.account?.selectedTermKey != null && !_pendingAllTerms) {
       _selectedAllTerms = false;
+      _committedAllTerms = false;
     }
     _data = next;
     _invalidateView();
@@ -208,6 +251,7 @@ final class GradesViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     unawaited(_subscription.cancel());
     super.dispose();
   }

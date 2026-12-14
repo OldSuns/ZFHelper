@@ -38,13 +38,17 @@ final class SqlitePayloadStore<T> {
   bool _closed = false;
   Future<void> _pending = Future.value();
 
-  Future<T> read() async => (await _enqueue(null)) as T;
+  Future<T> read() async => (await _enqueue(_PayloadOp.read, null)) as T;
 
   Future<void> write(T value) async {
-    await _enqueue(value);
+    await _enqueue(_PayloadOp.write, value);
   }
 
-  Future<T?> _enqueue(T? value) {
+  Future<void> reset() async {
+    await _enqueue(_PayloadOp.reset, null);
+  }
+
+  Future<T?> _enqueue(_PayloadOp op, T? value) {
     final activeSpec = spec;
     if (_closed) {
       return Future.error(activeSpec.error('${activeSpec.label}存储已关闭。'));
@@ -60,7 +64,7 @@ final class SqlitePayloadStore<T> {
             stack,
           );
         }
-        result.complete(await _runInWorker(_path!, value, activeSpec));
+        result.complete(await _runInWorker(_path!, op, value, activeSpec));
       } catch (error, stack) {
         result.completeError(error, stack);
       }
@@ -74,15 +78,32 @@ final class SqlitePayloadStore<T> {
   }
 }
 
-Future<T?> _runInWorker<T>(String path, T? value, SqlitePayloadSpec<T> spec) =>
-    Isolate.run(() => _execute(path, value, spec));
+enum _PayloadOp { read, write, reset }
 
-T? _execute<T>(String path, T? value, SqlitePayloadSpec<T> spec) {
+Future<T?> _runInWorker<T>(
+  String path,
+  _PayloadOp op,
+  T? value,
+  SqlitePayloadSpec<T> spec,
+) => Isolate.run(() => _execute(path, op, value, spec));
+
+T? _execute<T>(
+  String path,
+  _PayloadOp op,
+  T? value,
+  SqlitePayloadSpec<T> spec,
+) {
   try {
     if (path.trim().isEmpty || path == ':memory:') {
       throw spec.error('${spec.label}数据库需要有效的持久化文件路径。');
     }
     File(path).parent.createSync(recursive: true);
+    if (op == _PayloadOp.reset) {
+      for (final suffix in const ['', '-wal', '-shm', '-journal']) {
+        final file = File('$path$suffix');
+        if (file.existsSync()) file.deleteSync();
+      }
+    }
     final database = sqlite3.open(path);
     try {
       database.execute('PRAGMA busy_timeout = 5000');
@@ -99,18 +120,18 @@ T? _execute<T>(String path, T? value, SqlitePayloadSpec<T> spec) {
         throw spec.error('${spec.label}数据库版本或结构无法识别，原文件已保留。');
       }
       T? result;
-      if (value == null) {
+      if (op == _PayloadOp.read) {
         final rows = database.select(
           'SELECT payload FROM ${spec.table} WHERE id = 1',
         );
         result = rows.isEmpty
             ? spec.empty()
             : spec.decode(rows.single['payload'] as String);
-      } else {
+      } else if (op == _PayloadOp.write) {
         database.execute(
           'INSERT INTO ${spec.table} (id, payload) VALUES (1, ?) '
           'ON CONFLICT (id) DO UPDATE SET payload = excluded.payload',
-          [spec.encode(value)],
+          [spec.encode(value as T)],
         );
       }
       database.execute('COMMIT');

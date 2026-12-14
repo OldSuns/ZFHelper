@@ -37,6 +37,7 @@ final class AcademicSnapshotCoordinator<
     required this.missingAccountMessage,
     required this.missingTermMessage,
     required this.resolveTermKey,
+    this.resetStore,
     this.onCancelRead,
   }) : _library = initialLibrary {
     _subscription = accountChanges.listen(_onAccountChanged);
@@ -79,6 +80,7 @@ final class AcademicSnapshotCoordinator<
   final String missingAccountMessage;
   final String missingTermMessage;
   final String? Function(TSnapshot snapshot, String key) resolveTermKey;
+  final Future<void> Function()? resetStore;
   final void Function()? onCancelRead;
 
   final _changes = StreamController<TState>.broadcast(sync: true);
@@ -141,7 +143,7 @@ final class AcademicSnapshotCoordinator<
     emit();
     try {
       await _writes;
-      if (_closed) return;
+      if (_closed || _initialized) return;
       _library = await readStore();
       if (_closed) return;
       final connected = connectedAccount();
@@ -153,7 +155,9 @@ final class AcademicSnapshotCoordinator<
           ),
         );
       }
-      await _accountChanges.drain(_applyAccountChange);
+      while (!_closed && !_accountChanges.isEmpty) {
+        await _accountChanges.drain(_applyAccountChange);
+      }
       if (!_closed) _initialized = true;
     } on Object catch (error) {
       if (!isStorageError(error)) rethrow;
@@ -171,6 +175,56 @@ final class AcademicSnapshotCoordinator<
     _loading = true;
     emit();
     await initialize();
+  }
+
+  Future<bool> resetCorruptedStore() async {
+    final reset = resetStore;
+    if (reset == null || _closed) return false;
+    while (_initializing != null) {
+      await _initializing;
+    }
+    if (_closed || _loading || _initialized) return false;
+    cancelRead();
+    _loading = true;
+    _failure = null;
+    emit();
+    var succeeded = false;
+    final task = Future<void>.microtask(() async {
+      try {
+        await write(() async {
+          if (_closed || _initialized) return;
+          await reset();
+          if (_closed) return;
+          _library = initialLibrary;
+          final connected = connectedAccount();
+          if (_accountChanges.isEmpty && connected != null) {
+            await _applyAccountChange(
+              AcademicAccountChange(
+                connected,
+                selectForViewing: selectedAccountOf(_library) == null,
+              ),
+            );
+          }
+          while (!_closed && !_accountChanges.isEmpty) {
+            await _accountChanges.drain(_applyAccountChange);
+          }
+          if (!_closed) {
+            _initialized = true;
+            succeeded = true;
+          }
+        });
+      } on Object catch (error) {
+        if (!isStorageError(error)) rethrow;
+        _failure = storageFailure(storageErrorMessage(error));
+        succeeded = false;
+      } finally {
+        _loading = false;
+        emit();
+      }
+    });
+    _initializing = task.whenComplete(() => _initializing = null);
+    await _initializing;
+    return succeeded;
   }
 
   Future<TResult> runRefresh<TSession, TResult>({
@@ -248,7 +302,10 @@ final class AcademicSnapshotCoordinator<
     if (scope == null) return Future.value(false);
     return localChange(() async {
       final previous = account(scope);
-      if (previous == null) return;
+      if (previous == null) {
+        _failure = storageFailure(missingAccountMessage);
+        throw _ManagedFailure();
+      }
       final snapshot = snapshotOf(previous);
       final selected = key == null || snapshot == null
           ? null
@@ -325,19 +382,24 @@ final class AcademicSnapshotCoordinator<
   Future<bool> localChange(Future<void> Function() action) async {
     await initialize();
     if (!_initialized || _closed) return false;
-    _failure = null;
-    try {
-      await write(action);
-      return true;
-    } on _ManagedFailure {
-      return false;
-    } on Object catch (error) {
-      if (!isStorageError(error)) rethrow;
-      _failure = storageFailure(storageErrorMessage(error));
-      return false;
-    } finally {
-      emit();
-    }
+    var succeeded = false;
+    await write(() async {
+      if (_closed) return;
+      _failure = null;
+      try {
+        await action();
+        succeeded = true;
+      } on _ManagedFailure {
+        succeeded = false;
+      } on Object catch (error) {
+        if (!isStorageError(error)) rethrow;
+        _failure = storageFailure(storageErrorMessage(error));
+        succeeded = false;
+      } finally {
+        emit();
+      }
+    });
+    return succeeded;
   }
 
   Future<void> write(Future<void> Function() action) {

@@ -79,10 +79,22 @@ class AccountSettingsPage extends StatelessWidget {
           '将移除 ${account.account.loginName} 的登录信息、课表、考试、成绩、课程缓存和本地选课记录。学校配置会保留。',
     );
     if (!confirmed) return;
-    if (!await viewModel.removeAccount(account.scope) || !context.mounted) {
+    if (await viewModel.removeAccount(account.scope)) {
+      if (context.mounted) _showMessage(context, '已移除本机账号及其数据');
       return;
     }
-    _showMessage(context, '已移除本机账号及其数据');
+    if (!context.mounted || !viewModel.needsExamCacheReset) return;
+    if (!await _confirmExamCacheReset(context, isSchool: false) ||
+        !context.mounted) {
+      return;
+    }
+    if (!await viewModel.resetCorruptedExamCacheAndRemoveAccount(
+          account.scope,
+        ) ||
+        !context.mounted) {
+      return;
+    }
+    _showMessage(context, '已重置损坏的考试缓存并移除本机账号及其数据');
   }
 
   Future<void> _removeSchool(
@@ -96,10 +108,55 @@ class AccountSettingsPage extends StatelessWidget {
           '将移除「${profile.name}」及其所有本机账号、登录信息、课表、考试、成绩、课程缓存和本地选课记录。其他学校不受影响。',
     );
     if (!confirmed) return;
-    if (!await viewModel.removeSchool(profile.school.id) || !context.mounted) {
+    if (await viewModel.removeSchool(profile.school.id)) {
+      if (context.mounted) _showMessage(context, '已移除学校及其本机账号数据');
       return;
     }
-    _showMessage(context, '已移除学校及其本机账号数据');
+    if (!context.mounted || !viewModel.needsExamCacheReset) return;
+    if (!await _confirmExamCacheReset(context, isSchool: true) ||
+        !context.mounted) {
+      return;
+    }
+    if (!await viewModel.resetCorruptedExamCacheAndRemoveSchool(
+          profile.school.id,
+        ) ||
+        !context.mounted) {
+      return;
+    }
+    _showMessage(context, '已重置损坏的考试缓存并移除学校及其本机账号数据');
+  }
+
+  Future<bool> _confirmExamCacheReset(
+    BuildContext context, {
+    required bool isSchool,
+  }) async {
+    final target = isSchool ? '学校及其账号' : '该账号';
+    return await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            scrollable: true,
+            title: const Text('考试缓存已损坏，无法按账号清理'),
+            content: Text(
+              '当前本机考试缓存文件损坏无法读取，$target与课表、成绩、选课数据尚未删除。\n\n'
+              '继续操作将先清空并重建损坏的考试缓存文件（会影响本机所有账号的考试缓存，其他模块不受影响），随后立即继续移除$target。',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('取消'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Theme.of(context).colorScheme.error,
+                  foregroundColor: Theme.of(context).colorScheme.onError,
+                ),
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('清空考试缓存并继续移除'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
   }
 
   Future<bool> _confirmRemoval(

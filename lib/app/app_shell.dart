@@ -76,6 +76,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         await widget.configuration.removeSchoolData(schoolId);
         await _synchronizeWidgetAfterRemoval();
       },
+      canRecoverCorruptedExamCache: () =>
+          widget.configuration.canRecoverCorruptedExamCache,
+      onResetCorruptedExamCache:
+          widget.configuration.recoverCorruptedExamCacheForRemoval,
     );
     _grades = GradesViewModel(repository: widget.configuration.grades);
     _exams = ExamsViewModel(

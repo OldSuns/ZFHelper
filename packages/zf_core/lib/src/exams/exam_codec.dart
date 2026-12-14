@@ -7,7 +7,7 @@ import 'exam_snapshot.dart';
 abstract final class ExamSnapshotCodec {
   static String encode(ExamSnapshot snapshot) => jsonEncode({
     'version': 1,
-    'fetchedAt': snapshot.fetchedAt.toIso8601String(),
+    'fetchedAt': snapshot.fetchedAt.toUtc().toIso8601String(),
     'sourceLabel': snapshot.sourceLabel,
     'records': [
       for (final record in snapshot.records)
@@ -46,26 +46,35 @@ abstract final class ExamSnapshotCodec {
   });
 
   static ExamSnapshot decode(String source) {
-    final data = _map(jsonDecode(source));
-    final records = data['records'];
-    final stamp = _text(data['fetchedAt']);
-    final fetchedAt = DateTime.parse(stamp);
-    if (data['version'] is! int ||
-        data['version'] != 1 ||
-        records is! List<Object?> ||
-        fetchedAt.toIso8601String() != stamp) {
-      throw const FormatException('Invalid exam snapshot.');
+    try {
+      final data = _map(jsonDecode(source));
+      final records = data['records'];
+      final stamp = _text(data['fetchedAt']);
+      final fetchedAt = DateTime.tryParse(stamp);
+      if (data['version'] is! int ||
+          data['version'] != 1 ||
+          records is! List<Object?> ||
+          fetchedAt == null ||
+          fetchedAt.toIso8601String() != stamp) {
+        throw const FormatException('Invalid exam snapshot.');
+      }
+      return ExamSnapshot(
+        records: records.map(_record).toList(),
+        fetchedAt: fetchedAt,
+        sourceLabel: _text(data['sourceLabel']),
+      );
+    } on FormatException catch (error) {
+      if (error.source != null) {
+        throw const FormatException('Invalid exam JSON.');
+      }
+      rethrow;
     }
-    return ExamSnapshot(
-      records: records.map(_record).toList(),
-      fetchedAt: fetchedAt,
-      sourceLabel: _text(data['sourceLabel']),
-    );
   }
 
   static ExamRecord _record(Object? value) {
     final data = _map(value);
-    String? optional(String key) => data[key] == null ? null : _text(data[key]);
+    String? optional(String key) =>
+        data[key] == null ? null : _string(data[key]);
     final term = data['term'] == null ? null : _map(data['term']);
     return ExamRecord(
       id: _text(data['id']),
@@ -97,7 +106,7 @@ abstract final class ExamSnapshotCodec {
       deferred: optional('deferred'),
       remark: optional('remark'),
       details: _map(data['details'])
-          .map((key, item) => MapEntry(_text(key), _text(item))),
+          .map((key, item) => MapEntry(key, _string(item))),
     );
   }
 
@@ -108,10 +117,18 @@ abstract final class ExamSnapshotCodec {
     return value;
   }
 
-  static String _text(Object? value) {
-    if (value is! String || value.trim().isEmpty) {
+  static String _string(Object? value) {
+    if (value is! String) {
       throw const FormatException('Invalid exam field.');
     }
     return value;
+  }
+
+  static String _text(Object? value) {
+    final text = _string(value);
+    if (text.trim().isEmpty) {
+      throw const FormatException('Invalid exam field.');
+    }
+    return text;
   }
 }

@@ -47,6 +47,11 @@ final class ExamsViewModel extends ChangeNotifier {
   ExamSort _sort = ExamSort.time;
   ExamFilter _filter = ExamFilter.all;
   bool _selectedAllTerms = false;
+  bool _committedAllTerms = false;
+  bool _pendingAllTerms = false;
+  bool _pendingNonNullTerm = false;
+  int _termSelectionEpoch = 0;
+  bool _disposed = false;
 
   // Memoized derived values (O(1) on repeated frame reads).
   List<ExamTermGroup>? _terms;
@@ -248,8 +253,13 @@ final class ExamsViewModel extends ChangeNotifier {
       _filter = ExamFilter.all;
       _sort = ExamSort.time;
       _selectedAllTerms = false;
-    } else if (next.account?.selectedTermKey != null) {
+      _committedAllTerms = false;
+      _pendingAllTerms = false;
+      _pendingNonNullTerm = false;
+      _termSelectionEpoch++;
+    } else if (next.account?.selectedTermKey != null && !_pendingAllTerms) {
       _selectedAllTerms = false;
+      _committedAllTerms = false;
     }
     _data = next;
     _invalidateAll();
@@ -284,6 +294,7 @@ final class ExamsViewModel extends ChangeNotifier {
 
   Future<void> initialize() => _repository.initialize();
   Future<void> retryLocalLoad() => _repository.retryLocalLoad();
+  Future<bool> resetCorruptedCache() => _repository.resetCorruptedCache();
   void dismissFailure() => _repository.dismissFailure();
   Future<ExamRefreshStatus> refresh() => _repository.refresh();
   Future<bool> confirmEmptyReplacement(PendingEmptyExamReplacement pending) =>
@@ -295,28 +306,64 @@ final class ExamsViewModel extends ChangeNotifier {
   Future<bool> clearCurrentCache() => _repository.clearCurrentCache();
 
   Future<bool> selectTerm(String? key) async {
+    final scope = account?.account.scope;
+    final epoch = ++_termSelectionEpoch;
     if (key == null) {
+      final mustPersist =
+          account?.selectedTermKey != null ||
+          _pendingNonNullTerm ||
+          _pendingAllTerms;
       final changed = !_selectedAllTerms || account?.selectedTermKey != null;
       _selectedAllTerms = true;
+      _pendingNonNullTerm = false;
       _visible = null;
-      if (account?.selectedTermKey != null) return _repository.selectTerm(null);
+      if (mustPersist) {
+        _pendingAllTerms = true;
+        final updated = await _repository.selectTerm(null);
+        if (_disposed) return updated;
+        if (epoch == _termSelectionEpoch) {
+          _pendingAllTerms = false;
+          if (updated) {
+            _committedAllTerms = true;
+          } else if (account?.account.scope == scope) {
+            _selectedAllTerms = account?.selectedTermKey != null
+                ? false
+                : _committedAllTerms;
+            _visible = null;
+            notifyListeners();
+          }
+        }
+        return updated;
+      }
+      _pendingAllTerms = false;
+      _committedAllTerms = true;
       if (changed) notifyListeners();
       return true;
     }
-    final previousAll = _selectedAllTerms;
+    _pendingAllTerms = false;
+    _pendingNonNullTerm = true;
     _selectedAllTerms = false;
     _visible = null;
     final updated = await _repository.selectTerm(key);
-    if (!updated) {
-      _selectedAllTerms = previousAll;
-      _visible = null;
-      notifyListeners();
+    if (_disposed) return updated;
+    if (epoch == _termSelectionEpoch) {
+      _pendingNonNullTerm = false;
+      if (updated) {
+        _committedAllTerms = false;
+      } else if (account?.account.scope == scope) {
+        _selectedAllTerms = account?.selectedTermKey != null
+            ? false
+            : _committedAllTerms;
+        _visible = null;
+        notifyListeners();
+      }
     }
     return updated;
   }
 
   @override
   void dispose() {
+    _disposed = true;
     _timer?.cancel();
     unawaited(_subscription.cancel());
     unawaited(_preferredSubscription?.cancel());

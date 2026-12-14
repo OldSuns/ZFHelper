@@ -28,5 +28,8 @@ final class SqliteExamStore implements ExamStore {
   Future<void> write(ExamLibrary library) => _store.write(library);
 
   @override
+  Future<void> reset() => _store.reset();
+
+  @override
   Future<void> close() => _store.close();
 }

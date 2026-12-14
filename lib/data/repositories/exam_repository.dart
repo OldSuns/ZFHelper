@@ -61,6 +61,7 @@ final class ExamRepository {
       initialLibrary: ExamLibrary(),
       readStore: store.read,
       writeStore: store.write,
+      resetStore: store.reset,
       closeStore: store.close,
       connectedAccount: () => source.connectedAccount,
       accountChanges: source.accountChanges,
@@ -129,6 +130,7 @@ final class ExamRepository {
 
   Future<void> initialize() => _core.initialize();
   Future<void> retryLocalLoad() => _core.retryLocalLoad();
+  Future<bool> resetCorruptedCache() => _core.resetCorruptedStore();
 
   Future<ExamRefreshStatus> refresh() =>
       _core.runRefresh<ExamReadSession, ExamRefreshStatus>(

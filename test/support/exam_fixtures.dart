@@ -22,6 +22,12 @@ final class MemoryExamStore implements ExamStore {
   }
 
   @override
+  Future<void> reset() async {
+    library = ExamLibrary();
+    unavailable = false;
+  }
+
+  @override
   Future<void> close() async {}
 }
 
