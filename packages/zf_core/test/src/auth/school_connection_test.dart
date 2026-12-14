@@ -255,22 +255,70 @@ void main() {
     },
   );
 
-  test('present invalid grade paths are not treated as legacy omissions', () {
-    final profile = SchoolConnection(
-      name: '测试学校',
-      baseUri: Uri.parse('https://school.example/jwglxt/'),
-    );
-    for (final key in ['gradePagePath', 'gradeQueryPath']) {
-      for (final invalid in [null, '', '  ', 42]) {
-        final saved = SchoolConnectionCodec.toMap(profile)..[key] = invalid;
+  test(
+    'exam defaults preserve legacy connection identity and custom paths',
+    () {
+      final profile = SchoolConnection.fromInput(
+        name: '测试学校',
+        address: 'school.example/jwglxt/',
+      );
+      final legacy = SchoolConnectionCodec.toMap(profile)
+        ..remove('examPagePath')
+        ..remove('examQueryPath');
+      expect(
+        SchoolConnectionCodec.fromMap(legacy).hasSameConnection(profile),
+        isTrue,
+      );
+      for (final key in ['examPagePath', 'examQueryPath']) {
+        final changed = SchoolConnectionCodec.fromMap({
+          ...legacy,
+          key: 'custom/exams',
+        });
+        expect(changed.hasSameConnection(profile), isFalse);
+        final restored = SchoolConnectionCodec.decode(
+          SchoolConnectionCodec.encode(changed),
+        );
+        expect(restored.hasSameConnection(changed), isTrue);
         expect(
-          () => SchoolConnectionCodec.fromMap(saved),
-          throwsFormatException,
-          reason: '$key must reject $invalid',
+          restored.examPageUri,
+          key == 'examPagePath'
+              ? profile.baseUri.resolve('custom/exams')
+              : profile.examPageUri,
+        );
+        expect(
+          restored.examQueryUri,
+          key == 'examQueryPath'
+              ? profile.baseUri.resolve('custom/exams')
+              : profile.examQueryUri,
         );
       }
-    }
-  });
+    },
+  );
+
+  test(
+    'present invalid academic paths are not treated as legacy omissions',
+    () {
+      final profile = SchoolConnection(
+        name: '测试学校',
+        baseUri: Uri.parse('https://school.example/jwglxt/'),
+      );
+      for (final key in [
+        'gradePagePath',
+        'gradeQueryPath',
+        'examPagePath',
+        'examQueryPath',
+      ]) {
+        for (final invalid in [null, '', '  ', 42, 'https://other.example/']) {
+          final saved = SchoolConnectionCodec.toMap(profile)..[key] = invalid;
+          expect(
+            () => SchoolConnectionCodec.fromMap(saved),
+            throwsFormatException,
+            reason: '$key must reject $invalid',
+          );
+        }
+      }
+    },
+  );
 
   test('rejects invalid or ambiguous base addresses', () {
     for (final address in [

@@ -15,6 +15,7 @@ import 'package:zfhelper/ui/features/settings/views/account_settings_page.dart';
 import '../../../support/auth_fakes.dart';
 import '../../../support/schedule_fakes.dart';
 import '../../../support/grade_fakes.dart';
+import '../../../support/exam_fixtures.dart';
 import '../../../support/course_fakes.dart';
 
 void main() {
@@ -52,6 +53,7 @@ void main() {
         configuration: AppConfiguration(
           courses: testCourseRepository(),
           grades: testGradeRepository(),
+          exams: testExamRepository(),
           schedule: testScheduleRepository(),
           auth: auth,
           clock: () => DateTime(2026, 9, 12, 13),
@@ -532,6 +534,8 @@ void main() {
       const gradePaths = {
         '成绩页面路径': 'results/index',
         '成绩查询路径': 'results/query?doType=query',
+        '考试页面路径': 'exams/index',
+        '考试查询路径': 'exams/query',
       };
       final scrollable = find.byType(Scrollable).first;
       for (final entry in gradePaths.entries) {
@@ -546,6 +550,8 @@ void main() {
       expect(find.byType(LoginPage), findsOneWidget);
       expect(find.byKey(const ValueKey('web-login-address')), findsNothing);
       expect(vault.school!.gradePagePath, 'results/index');
+      expect(vault.school!.examPagePath, 'exams/index');
+      expect(vault.school!.examQueryPath, 'exams/query');
       expect(vault.school!.gradeQueryPath, 'results/query?doType=query');
       await openAdvanced(tester);
       for (final entry in gradePaths.entries) {
@@ -569,6 +575,11 @@ void main() {
       expect(
         vault.school!.gradeQueryPath,
         SchoolConnection.defaultGradeQueryPath,
+      );
+      expect(vault.school!.examPagePath, SchoolConnection.defaultExamPagePath);
+      expect(
+        vault.school!.examQueryPath,
+        SchoolConnection.defaultExamQueryPath,
       );
       expect(vault.school!.webLoginUri, isNull);
     },

@@ -4,6 +4,7 @@ import '../auth/school_connection.dart';
 import '../grades/grade_parse_exception.dart';
 import '../grades/grade_snapshot.dart';
 import '../grades/zhengfang_grade_parser.dart';
+import 'zhengfang_json_query.dart';
 
 /// Reads every reported grade page through the existing account session.
 final class ZhengfangGradeGateway {
@@ -57,12 +58,8 @@ final class ZhengfangGradeGateway {
         }
         break;
       }
-      if (totalRecords != null && rows.length == totalRecords) {
-        break;
-      }
-      if (totalRecords == null && page.rows.length < _pageSize) {
-        break;
-      }
+      if (totalRecords != null && rows.length == totalRecords) break;
+      if (totalRecords == null && page.rows.length < _pageSize) break;
     }
     return GradeSnapshot(
       records: _parser.parseRecords(rows),
@@ -92,30 +89,11 @@ final class ZhengfangGradeGateway {
         },
       ),
     );
-    if (response.statusCode == 401) {
-      throw const LoginFailure(LoginFailureCode.expired, '教务登录已失效，请重新登录后更新成绩');
-    }
-    if (response.statusCode == 429 || response.statusCode >= 500) {
-      throw LoginFailure(
-        LoginFailureCode.network,
-        '学校暂时无法提供成绩查询（HTTP ${response.statusCode}），请稍后重试',
-      );
-    }
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw GradeParseException(
-        GradeParseCode.schoolRejected,
-        '学校未允许读取成绩（HTTP ${response.statusCode}）',
-      );
-    }
-    final String text;
-    try {
-      text = response.text;
-    } on FormatException {
-      throw const GradeParseException(
-        GradeParseCode.invalidResponse,
-        '学校成绩响应的文字编码无法识别',
-      );
-    }
+    final text = ZhengfangJsonQuery.readHttpText(
+      response,
+      subject: '成绩',
+      fail: ZhengfangGradeParser.fail,
+    );
     return _parser.parsePage(text, expectedStudentId: _studentId);
   }
 }

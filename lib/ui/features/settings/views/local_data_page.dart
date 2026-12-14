@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../../data/repositories/grade_repository.dart';
+import '../../../../data/repositories/exam_repository.dart';
+import '../../exams/view_models/exams_view_model.dart';
 import '../../../../data/repositories/schedule_repository.dart';
 import '../../../../data/storage/academic_account.dart';
 import '../../../core/app_theme.dart';
@@ -12,12 +14,14 @@ class LocalDataPage extends StatelessWidget {
   const LocalDataPage({
     required this.timetable,
     required this.grades,
+    required this.exams,
     required this.courses,
     super.key,
   });
 
   final TimetableViewModel timetable;
   final GradesViewModel grades;
+  final ExamsViewModel exams;
   final CoursesViewModel courses;
 
   @override
@@ -30,7 +34,7 @@ class LocalDataPage extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 900),
           child: ListenableBuilder(
-            listenable: Listenable.merge([timetable, grades, courses]),
+            listenable: Listenable.merge([timetable, exams, grades, courses]),
             builder: (context, _) => ListView(
               padding: const EdgeInsets.all(AppLayout.workspacePadding),
               children: [
@@ -56,6 +60,33 @@ class LocalDataPage extends StatelessWidget {
                         updates: saved.schedules.values.map(
                           (item) => item.fetchedAt,
                         ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: AppLayout.sectionGap),
+                _CacheSection(
+                  title: '考试',
+                  loading: exams.data.loading,
+                  failure: exams.data.failure?.kind == ExamFailureKind.storage
+                      ? exams.data.failure?.message
+                      : null,
+                  onRetry: exams.retryLocalLoad,
+                  onReset:
+                      !exams.data.initialized &&
+                          exams.data.failure?.kind == ExamFailureKind.storage
+                      ? () => _resetCorruptedExams(context)
+                      : null,
+                  children: [
+                    for (final saved in exams.data.library.accounts)
+                      _CacheAccount(
+                        account: saved.account,
+                        summary: saved.snapshot == null
+                            ? '尚未查询考试'
+                            : '${saved.snapshot!.records.length} 场考试',
+                        updates: [
+                          if (saved.snapshot case final snapshot?)
+                            snapshot.fetchedAt,
+                        ],
                       ),
                   ],
                 ),
@@ -115,6 +146,40 @@ class LocalDataPage extends StatelessWidget {
       ),
     ),
   );
+
+  Future<void> _resetCorruptedExams(BuildContext context) async {
+    final confirmed =
+        await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            scrollable: true,
+            title: const Text('重置损坏的考试缓存？'),
+            content: const Text(
+              '将清空并重建本机已损坏的考试缓存文件，会影响本机所有账号的考试缓存。课表、成绩、选课及学校记录不受影响。',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('保留原文件'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Theme.of(context).colorScheme.error,
+                  foregroundColor: Theme.of(context).colorScheme.onError,
+                ),
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('重置缓存'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+    if (!confirmed || !context.mounted) return;
+    if (await exams.resetCorruptedCache() && context.mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('损坏的考试缓存已重置')));
+    }
+  }
 }
 
 class _CacheSection extends StatelessWidget {
@@ -124,12 +189,14 @@ class _CacheSection extends StatelessWidget {
     required this.failure,
     required this.onRetry,
     required this.children,
+    this.onReset,
   });
 
   final String title;
   final bool loading;
   final String? failure;
   final VoidCallback? onRetry;
+  final VoidCallback? onReset;
   final List<Widget> children;
 
   @override
@@ -151,13 +218,26 @@ class _CacheSection extends StatelessWidget {
                   failure!,
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
-                if (onRetry != null)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      onPressed: loading ? null : onRetry,
-                      child: const Text('重试读取'),
-                    ),
+                if (onRetry != null || onReset != null)
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      if (onRetry != null)
+                        TextButton(
+                          onPressed: loading ? null : onRetry,
+                          child: const Text('重试读取'),
+                        ),
+                      if (onReset != null)
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            foregroundColor: Theme.of(context)
+                                .colorScheme
+                                .error,
+                          ),
+                          onPressed: loading ? null : onReset,
+                          child: const Text('重置损坏缓存'),
+                        ),
+                    ],
                   ),
                 const SizedBox(height: 8),
               ],

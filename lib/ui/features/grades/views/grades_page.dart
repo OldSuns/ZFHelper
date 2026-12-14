@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:zf_core/zf_core.dart';
 
 import '../../../../data/repositories/grade_repository.dart';
+import '../../../core/academic_controls.dart';
 import '../../../core/adaptive_sheet.dart';
 import '../../../core/app_theme.dart';
 import '../view_models/grades_view_model.dart';
@@ -14,20 +15,28 @@ class GradesPage extends StatefulWidget {
     required this.viewModel,
     required this.schoolName,
     required this.onOpenSettings,
+    this.embedded = false,
+    this.active = true,
     super.key,
   });
 
   final GradesViewModel viewModel;
   final String schoolName;
   final VoidCallback onOpenSettings;
+  final bool embedded;
+  final bool active;
 
   @override
-  State<GradesPage> createState() => _GradesPageState();
+  State<GradesPage> createState() => GradesPageState();
 }
 
 enum _GradeAction { accounts, clear }
 
-class _GradesPageState extends State<GradesPage> {
+class GradesPageState extends State<GradesPage> {
+  Future<void> refresh() => _refresh();
+  Future<void> chooseAccount() => _chooseAccount();
+  Future<void> showInformation() => _showInformation();
+  Future<void> clearCache() => _clearCache();
   static const _workspaceMinHeight = 440.0;
 
   final _scroll = ScrollController();
@@ -114,7 +123,7 @@ class _GradesPageState extends State<GradesPage> {
   }
 
   void _message(String text) {
-    if (!mounted) return;
+    if (!mounted || !widget.active) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
@@ -130,22 +139,22 @@ class _GradesPageState extends State<GradesPage> {
     final terms = model.terms;
     final result = await showAdaptiveSheet<({String? key})>(
       context: context,
-      builder: (context) => _ChoiceSheet(
+      builder: (context) => AcademicChoiceSheet(
         title: '选择学期',
         children: [
-          _choice(
+          AcademicChoiceTile(
             label: '全部学期',
             selected: model.selectedTermKey == null,
             onTap: () => Navigator.of(context).pop((key: null)),
           ),
           for (final term in terms)
-            _choice(
+            AcademicChoiceTile(
               label: term.label,
               selected: model.selectedTermKey == term.key,
               onTap: () => Navigator.of(context).pop((key: term.key)),
             ),
           if (model.hasUnassignedTerms)
-            _choice(
+            AcademicChoiceTile(
               label: '学校未标注学期',
               selected: model.selectedTermKey == unassignedGradeTermKey,
               onTap: () =>
@@ -168,22 +177,35 @@ class _GradesPageState extends State<GradesPage> {
     final accounts = model.data.library.accounts;
     final scope = await showAdaptiveSheet<AccountScope>(
       context: context,
-      builder: (context) => _ChoiceSheet(
+      builder: (context) => AcademicChoiceSheet(
         title: '本机保存的成绩',
         children: [
           for (final account in accounts)
-            ListTile(
-              title: Text(account.account.schoolName),
-              subtitle: Text(
-                '${account.account.accountName} · ${account.account.loginName}\n'
-                '${account.snapshot == null ? '尚未查询' : '${account.snapshot!.records.length} 条成绩记录'}',
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                tileColor: model.account?.account.scope == account.account.scope
+                    ? Theme.of(context).colorScheme.primaryContainer
+                    : null,
+                title: Text(account.account.schoolName),
+                subtitle: Text(
+                  '${account.account.accountName} · ${account.account.loginName}\n'
+                  '${account.snapshot == null ? '尚未查询' : '${account.snapshot!.records.length} 条成绩记录'}',
+                ),
+                isThreeLine: true,
+                selected: model.account?.account.scope == account.account.scope,
+                trailing: model.account?.account.scope == account.account.scope
+                    ? Icon(
+                        Icons.check_rounded,
+                        size: 19,
+                        color: Theme.of(context).colorScheme.primary,
+                      )
+                    : null,
+                onTap: () => Navigator.of(context).pop(account.account.scope),
               ),
-              isThreeLine: true,
-              selected: model.account?.account.scope == account.account.scope,
-              trailing: model.account?.account.scope == account.account.scope
-                  ? const Icon(Icons.check_rounded)
-                  : null,
-              onTap: () => Navigator.of(context).pop(account.account.scope),
             ),
         ],
       ),
@@ -282,29 +304,29 @@ class _GradesPageState extends State<GradesPage> {
     listenable: model,
     builder: (context, _) {
       final records = model.visibleRecords;
-      return SafeArea(
-        bottom: false,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final textScale = (MediaQuery.textScalerOf(context).scale(14) / 14)
-                .clamp(1.0, double.infinity);
-            final availableWidth = constraints.maxWidth.clamp(
-              0.0,
-              AppLayout.workspaceMaxWidth,
-            );
-            final effectiveWidth = availableWidth / textScale;
-            final useTable =
-                effectiveWidth >= AppLayout.workspaceListMinWidth &&
-                constraints.maxHeight >= _workspaceMinHeight * textScale;
-            return useTable
-                ? _workspace(
-                    records,
-                    showDetails: effectiveWidth >= AppLayout.workspaceMinWidth,
-                  )
-                : _mobileList(records);
-          },
-        ),
+      final content = LayoutBuilder(
+        builder: (context, constraints) {
+          final textScale = (MediaQuery.textScalerOf(context).scale(14) / 14)
+              .clamp(1.0, double.infinity);
+          final availableWidth = constraints.maxWidth.clamp(
+            0.0,
+            AppLayout.workspaceMaxWidth,
+          );
+          final effectiveWidth = availableWidth / textScale;
+          final useTable =
+              effectiveWidth >= AppLayout.workspaceListMinWidth &&
+              constraints.maxHeight >= _workspaceMinHeight * textScale;
+          return useTable
+              ? _workspace(
+                  records,
+                  showDetails: effectiveWidth >= AppLayout.workspaceMinWidth,
+                )
+              : _mobileList(records);
+        },
       );
+      return widget.embedded
+          ? content
+          : SafeArea(bottom: false, child: content);
     },
   );
 
@@ -317,7 +339,7 @@ class _GradesPageState extends State<GradesPage> {
       physics: const AlwaysScrollableScrollPhysics(),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: [
-        SliverToBoxAdapter(child: _header()),
+        if (!widget.embedded) SliverToBoxAdapter(child: _header()),
         if (model.data.refreshing)
           const SliverToBoxAdapter(
             child: LinearProgressIndicator(
@@ -331,8 +353,10 @@ class _GradesPageState extends State<GradesPage> {
             children: [
               if (model.data.failure != null) _failure(),
               if (snapshot != null) ...[
+                const SizedBox(height: 4),
                 _termBar(),
                 if (snapshot.records.isNotEmpty) ...[
+                  const SizedBox(height: 10),
                   _searchBar(),
                   if (model.filter != GradeFilter.all)
                     Align(
@@ -478,7 +502,7 @@ class _GradesPageState extends State<GradesPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _header(workspace: true),
+        if (!widget.embedded) _header(workspace: true),
         if (model.data.refreshing)
           const Padding(
             padding: EdgeInsets.only(bottom: 8),
@@ -613,67 +637,35 @@ class _GradesPageState extends State<GradesPage> {
     );
   }
 
-  Widget _termBar() => Row(
-    children: [
-      Expanded(
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: _chooseTerm,
-            icon: const Icon(Icons.keyboard_arrow_down_rounded),
-            label: Text(
-              model.termLabel,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            iconAlignment: IconAlignment.end,
-          ),
-        ),
-      ),
-      Tooltip(
-        message:
-            '正在查看本机保存的成绩\n'
-            '更新时间：${_savedAt(model.snapshot!.fetchedAt)}',
-        child: Text(
-          '本机保存',
-          style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-        ),
-      ),
-    ],
+  Widget _termBar() => Align(
+    alignment: Alignment.centerLeft,
+    child: AcademicTermButton(
+      label: model.termLabel,
+      tooltip: model.termLabel,
+      highlighted: model.selectedTermKey != null,
+      onTap: _chooseTerm,
+    ),
   );
 
   Widget _searchBar() => Row(
     crossAxisAlignment: CrossAxisAlignment.center,
     children: [
       Expanded(
-        child: TextField(
-          key: const ValueKey('grades-search'),
+        child: AcademicSearchField(
+          fieldKey: const ValueKey('grades-search'),
           controller: _search,
-          textInputAction: TextInputAction.search,
+          hintText: '搜索课程、代码或教师',
+          hasQuery: model.query.isNotEmpty,
           onChanged: model.setQuery,
-          decoration: InputDecoration(
-            labelText: '搜索成绩',
-            hintText: '课程、代码或教师',
-            isDense: true,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 12,
-            ),
-            suffixIcon: model.query.isEmpty
-                ? null
-                : IconButton(
-                    tooltip: '清空搜索',
-                    onPressed: () => model.setQuery(''),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-          ),
+          onClear: () => model.setQuery(''),
         ),
       ),
-      PopupMenuButton<GradeSort>(
+      const SizedBox(width: 8),
+      AcademicIconMenuButton<GradeSort>(
         tooltip: '排序：${_sortLabel(model.sort)}',
+        icon: Icons.sort_rounded,
+        active: model.sort != GradeSort.schoolOrder,
         onSelected: model.setSort,
-        icon: const Icon(Icons.sort_rounded),
         itemBuilder: (context) => [
           for (final sort in GradeSort.values)
             CheckedPopupMenuItem(
@@ -683,17 +675,14 @@ class _GradesPageState extends State<GradesPage> {
             ),
         ],
       ),
-      PopupMenuButton<GradeFilter>(
+      const SizedBox(width: 6),
+      AcademicIconMenuButton<GradeFilter>(
         tooltip: '筛选：${_filterLabel(model.filter)}',
+        icon: model.filter == GradeFilter.all
+            ? Icons.filter_alt_outlined
+            : Icons.filter_alt_rounded,
+        active: model.filter != GradeFilter.all,
         onSelected: model.setFilter,
-        icon: Icon(
-          model.filter == GradeFilter.all
-              ? Icons.filter_alt_outlined
-              : Icons.filter_alt_rounded,
-          color: model.filter == GradeFilter.all
-              ? null
-              : Theme.of(context).colorScheme.primary,
-        ),
         itemBuilder: (context) => [
           for (final filter in GradeFilter.values)
             CheckedPopupMenuItem(
@@ -815,66 +804,6 @@ class _GradesPageState extends State<GradesPage> {
   }
 }
 
-Widget _choice({
-  required String label,
-  required bool selected,
-  required VoidCallback onTap,
-}) => ListTile(
-  title: Text(label),
-  selected: selected,
-  trailing: selected ? const Icon(Icons.check_rounded) : null,
-  onTap: onTap,
-);
-
-class _ChoiceSheet extends StatelessWidget {
-  const _ChoiceSheet({required this.title, required this.children});
-
-  final String title;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: BoxConstraints(
-      maxHeight: MediaQuery.sizeOf(context).height * .8,
-    ),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 8, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-              ),
-              IconButton(
-                tooltip: '关闭$title',
-                onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.close_rounded),
-              ),
-            ],
-          ),
-        ),
-        Flexible(
-          child: ListView(
-            shrinkWrap: true,
-            padding: EdgeInsets.fromLTRB(
-              8,
-              0,
-              8,
-              16 + MediaQuery.paddingOf(context).bottom,
-            ),
-            children: children,
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
 class _SummaryStrip extends StatelessWidget {
   const _SummaryStrip({
     required this.summary,
@@ -889,6 +818,7 @@ class _SummaryStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final metrics = [
       ('成绩记录', '${summary.recordCount} 条'),
       (
@@ -899,80 +829,90 @@ class _SummaryStrip extends StatelessWidget {
       ),
       ('参考加权绩点', summary.weightedGradePoint?.toStringAsFixed(2) ?? '暂无'),
     ];
-    return Tooltip(
-      message: '查看统计范围与计算口径',
-      child: Material(
-        color: theme.colorScheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
-          child: Padding(
-            padding: compact
-                ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8)
-                : const EdgeInsets.all(12),
-            child: compact
-                ? Wrap(
-                    spacing: 24,
-                    runSpacing: 8,
-                    children: [
-                      for (final metric in metrics)
-                        Text.rich(
-                          TextSpan(
-                            children: [
-                              TextSpan(
-                                text: '${metric.$1}  ',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
+    return Material(
+      color: colors.surfaceContainer,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: colors.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: compact
+              ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8)
+              : const EdgeInsets.all(12),
+          child: compact
+              ? Wrap(
+                  spacing: 24,
+                  runSpacing: 8,
+                  children: [
+                    for (final metric in metrics)
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: '${metric.$1}  ',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
                               ),
-                              TextSpan(
-                                text: metric.$2,
-                                style: theme.textTheme.titleSmall,
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  )
-                : LayoutBuilder(
-                    builder: (context, constraints) {
-                      final columns =
-                          constraints.maxWidth >=
-                              MediaQuery.textScalerOf(context).scale(280)
-                          ? 3
-                          : 2;
-                      final width =
-                          (constraints.maxWidth - (columns - 1) * 12) / columns;
-                      return Wrap(
-                        spacing: 12,
-                        runSpacing: 8,
-                        children: [
-                          for (final metric in metrics)
-                            SizedBox(
-                              width: width,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    metric.$2,
-                                    style: theme.textTheme.titleLarge,
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    metric.$1,
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: theme.colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
+                            ),
+                            TextSpan(
+                              text: metric.$2,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
                                 ],
                               ),
                             ),
-                        ],
-                      );
-                    },
-                  ),
-          ),
+                          ],
+                        ),
+                      ),
+                  ],
+                )
+              : LayoutBuilder(
+                  builder: (context, constraints) {
+                    final columns =
+                        constraints.maxWidth >=
+                            MediaQuery.textScalerOf(context).scale(280)
+                        ? 3
+                        : 2;
+                    final width =
+                        (constraints.maxWidth - (columns - 1) * 12) / columns;
+                    return Wrap(
+                      spacing: 12,
+                      runSpacing: 8,
+                      children: [
+                        for (final metric in metrics)
+                          SizedBox(
+                            width: width,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  metric.$2,
+                                  style: theme.textTheme.titleLarge?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  metric.$1,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
         ),
       ),
     );
@@ -995,26 +935,11 @@ class _EmptyGrades extends StatelessWidget {
   final VoidCallback? onAction;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 32),
-    child: Column(
-      children: [
-        Icon(icon, size: 36, color: Theme.of(context).colorScheme.primary),
-        const SizedBox(height: 12),
-        Text(
-          title,
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 8),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: Text(message, textAlign: TextAlign.center),
-        ),
-        const SizedBox(height: 16),
-        FilledButton(onPressed: onAction, child: Text(actionLabel)),
-      ],
-    ),
+  Widget build(BuildContext context) => AcademicEmptyState(
+    icon: icon,
+    title: title,
+    message: message,
+    action: FilledButton(onPressed: onAction, child: Text(actionLabel)),
   );
 }
 

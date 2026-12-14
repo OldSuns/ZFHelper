@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zfhelper/platform/app_installer_platform.dart';
 import 'package:zfhelper/ui/features/courses/view_models/courses_view_model.dart';
 import 'package:zfhelper/ui/features/grades/view_models/grades_view_model.dart';
+import 'package:zfhelper/ui/features/exams/view_models/exams_view_model.dart';
 import 'package:zfhelper/ui/features/schedule/view_models/timetable_view_model.dart';
 import 'package:zfhelper/ui/features/settings/views/app_settings_page.dart';
 import 'package:zfhelper/ui/features/settings/views/update_check_page.dart';
@@ -13,6 +14,7 @@ import 'package:zfhelper/ui/features/settings/view_models/update_check_view_mode
 
 import '../../../../support/course_fakes.dart';
 import '../../../../support/grade_fakes.dart';
+import '../../../../support/exam_fixtures.dart';
 import '../../../../support/schedule_fakes.dart';
 import '../../../../support/update_fakes.dart';
 
@@ -259,6 +261,10 @@ void main() {
       clock: () => DateTime(2026, 9, 12, 13),
     );
     final grades = GradesViewModel(repository: testGradeRepository());
+    final exams = ExamsViewModel(
+      repository: testExamRepository(),
+      clock: DateTime.now,
+    );
     final courses = CoursesViewModel(repository: testCourseRepository());
 
     await tester.pumpWidget(
@@ -266,6 +272,7 @@ void main() {
         home: AppSettingsPage(
           timetable: timetable,
           grades: grades,
+          exams: exams,
           courses: courses,
           updateCheck: model,
         ),
@@ -282,6 +289,7 @@ void main() {
     // outlive the fake-async zone.
     timetable.dispose();
     grades.dispose();
+    exams.dispose();
     courses.dispose();
   });
 }
