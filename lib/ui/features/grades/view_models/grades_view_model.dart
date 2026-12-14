@@ -23,6 +23,8 @@ final class GradesViewModel extends ChangeNotifier {
     _subscription = repository.changes.listen(_onData);
   }
 
+  static final _retakePattern = RegExp('补考|重修|重考');
+
   final GradeRepository _repository;
   late final StreamSubscription<GradeRepositoryState> _subscription;
   GradeRepositoryState _data;
@@ -30,6 +32,8 @@ final class GradesViewModel extends ChangeNotifier {
   GradeSort _sort = GradeSort.schoolOrder;
   GradeFilter _filter = GradeFilter.all;
   bool _selectedAllTerms = false;
+  List<GradeRecord>? _visible;
+  GradeSummary? _summary;
 
   GradeRepositoryState get data => _data;
   StoredGradeAccount? get account => data.account;
@@ -59,53 +63,54 @@ final class GradesViewModel extends ChangeNotifier {
   }
 
   List<GradeRecord> get visibleRecords {
-    final records = snapshot?.records ?? const <GradeRecord>[];
+    if (_visible case final cached?) return cached;
+    final records = snapshot?.records;
+    if (records == null || records.isEmpty) return _visible = const [];
     final needle = _query.trim().toLowerCase();
-    final result = records.where((record) {
-      if (selectedTermKey != null && record.termKey != selectedTermKey) {
-        return false;
-      }
-      if (!_matchesFilter(record)) return false;
-      return needle.isEmpty ||
-          [
-            record.name,
-            record.courseCode,
-            record.teacher,
-            record.courseNature,
-            record.courseCategory,
-            record.college,
-          ].whereType<String>().join(' ').toLowerCase().contains(needle);
-    }).toList();
-    if (_sort == GradeSort.schoolOrder) return List.unmodifiable(result);
-    final order = {
-      for (var index = 0; index < records.length; index++)
-        records[index].id: index,
-    };
-    result.sort((a, b) {
-      final comparison = switch (_sort) {
-        GradeSort.schoolOrder => 0,
-        GradeSort.name => a.name.compareTo(b.name),
-        GradeSort.scoreDescending => _compareNumber(
-          a.numericScore,
-          b.numericScore,
-        ),
-        GradeSort.creditDescending => _compareNumber(
-          a.creditValue,
-          b.creditValue,
-        ),
-        GradeSort.gradePointDescending => _compareNumber(
-          a.gradePointValue,
-          b.gradePointValue,
-        ),
-      };
-      return comparison == 0
-          ? order[a.id]!.compareTo(order[b.id]!)
-          : comparison;
-    });
-    return List.unmodifiable(result);
+    final activeTerm = selectedTermKey;
+    final matched = <(int, GradeRecord)>[];
+    for (var i = 0; i < records.length; i++) {
+      final record = records[i];
+      if (activeTerm != null && record.termKey != activeTerm) continue;
+      if (!_matchesFilter(record)) continue;
+      if (needle.isNotEmpty && !_matchesQuery(record, needle)) continue;
+      matched.add((i, record));
+    }
+    if (_sort != GradeSort.schoolOrder && matched.length > 1) {
+      matched.sort((a, b) {
+        final comparison = switch (_sort) {
+          GradeSort.schoolOrder => 0,
+          GradeSort.name => a.$2.name.compareTo(b.$2.name),
+          GradeSort.scoreDescending => _compareNumber(
+            a.$2.numericScore,
+            b.$2.numericScore,
+          ),
+          GradeSort.creditDescending => _compareNumber(
+            a.$2.creditValue,
+            b.$2.creditValue,
+          ),
+          GradeSort.gradePointDescending => _compareNumber(
+            a.$2.gradePointValue,
+            b.$2.gradePointValue,
+          ),
+        };
+        return comparison == 0 ? a.$1.compareTo(b.$1) : comparison;
+      });
+    }
+    return _visible = List.unmodifiable([
+      for (final entry in matched) entry.$2,
+    ]);
   }
 
-  GradeSummary get summary => GradeSummary(visibleRecords);
+  GradeSummary get summary => _summary ??= GradeSummary(visibleRecords);
+
+  bool _matchesQuery(GradeRecord r, String needle) =>
+      r.name.toLowerCase().contains(needle) ||
+      (r.courseCode?.toLowerCase().contains(needle) ?? false) ||
+      (r.teacher?.toLowerCase().contains(needle) ?? false) ||
+      (r.courseNature?.toLowerCase().contains(needle) ?? false) ||
+      (r.courseCategory?.toLowerCase().contains(needle) ?? false) ||
+      (r.college?.toLowerCase().contains(needle) ?? false);
 
   bool _matchesFilter(GradeRecord record) => switch (_filter) {
     GradeFilter.all => true,
@@ -118,9 +123,15 @@ final class GradesViewModel extends ChangeNotifier {
             'true',
             'yes',
           }.contains(record.retake?.trim().toLowerCase()) ||
-          RegExp('补考|重修|重考')
-              .hasMatch('${record.retake ?? ''} ${record.examNature ?? ''}'),
+          _retakePattern.hasMatch(
+            '${record.retake ?? ''} ${record.examNature ?? ''}',
+          ),
   };
+
+  void _invalidateView() {
+    _visible = null;
+    _summary = null;
+  }
 
   static int _compareNumber(double? a, double? b) {
     if (a == null) return b == null ? 0 : 1;
@@ -131,18 +142,21 @@ final class GradesViewModel extends ChangeNotifier {
   void setQuery(String value) {
     if (_query == value) return;
     _query = value;
+    _invalidateView();
     notifyListeners();
   }
 
   void setSort(GradeSort value) {
     if (_sort == value) return;
     _sort = value;
+    _invalidateView();
     notifyListeners();
   }
 
   void setFilter(GradeFilter value) {
     if (_filter == value) return;
     _filter = value;
+    _invalidateView();
     notifyListeners();
   }
 
@@ -152,6 +166,7 @@ final class GradesViewModel extends ChangeNotifier {
     if (key == null) {
       final changed = !_selectedAllTerms || account?.selectedTermKey != null;
       _selectedAllTerms = true;
+      _invalidateView();
       if (account?.selectedTermKey != null) {
         return _repository.selectTerm(null);
       }
@@ -160,9 +175,11 @@ final class GradesViewModel extends ChangeNotifier {
     }
     final previousAll = _selectedAllTerms;
     _selectedAllTerms = false;
+    _invalidateView();
     final updated = await _repository.selectTerm(key);
     if (!updated) {
       _selectedAllTerms = previousAll;
+      _invalidateView();
       notifyListeners();
     }
     return updated;
@@ -185,6 +202,7 @@ final class GradesViewModel extends ChangeNotifier {
       _selectedAllTerms = false;
     }
     _data = next;
+    _invalidateView();
     notifyListeners();
   }
 
