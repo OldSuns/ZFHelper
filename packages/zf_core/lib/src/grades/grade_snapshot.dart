@@ -20,12 +20,12 @@ final class GradeSnapshot {
   final DateTime fetchedAt;
   final String sourceLabel;
 
-  List<GradeTermGroup> get terms {
+  late final List<GradeTermGroup> terms = () {
     final groups = <String, GradeTermGroup>{
       for (final group in records.map((record) => record.termGroup).nonNulls)
         group.key: group,
     };
-    return List.unmodifiable(
+    return List<GradeTermGroup>.unmodifiable(
       groups.values.toList()..sort((a, b) {
         final year = b.yearCode.compareTo(a.yearCode);
         if (year != 0) return year;
@@ -36,7 +36,7 @@ final class GradeSnapshot {
             : b.termCode.compareTo(a.termCode);
       }),
     );
-  }
+  }();
 
   /// Resolves both current group keys and raw term keys saved by older versions.
   String? resolveTermKey(String key) {

@@ -7,6 +7,9 @@ import '../data/repositories/schedule_repository.dart';
 import '../data/repositories/release_repository.dart';
 import '../data/repositories/schedule_source.dart';
 import '../data/repositories/grade_repository.dart';
+import '../data/repositories/exam_repository.dart';
+import '../data/repositories/exam_source.dart';
+import '../data/storage/sqlite_exam_store.dart';
 import '../data/repositories/grade_source.dart';
 import '../data/repositories/course_repository.dart';
 import '../data/repositories/course_source.dart';
@@ -32,6 +35,7 @@ final class AppConfiguration {
     required this.clock,
     required this.schedule,
     required this.grades,
+    required this.exams,
     required this.courses,
     required this.appearance,
     this.scheduleWidgetPlatform,
@@ -100,6 +104,16 @@ final class AppConfiguration {
         runtime: createSelectionRuntime(),
         clock: DateTime.now,
       ),
+      exams: ExamRepository(
+        store: SqliteExamStore(
+          databasePath: () async {
+            final directory = await getApplicationSupportDirectory();
+            await directory.create(recursive: true);
+            return directory.uri.resolve('zfhelper-exams.sqlite3').toFilePath();
+          },
+        ),
+        source: AuthenticatedExamSource(auth: auth, clock: DateTime.now),
+      ),
       grades: GradeRepository(
         store: SqliteGradeStore(
           databasePath: () async {
@@ -131,6 +145,7 @@ final class AppConfiguration {
   final AppClock clock;
   final ScheduleRepository schedule;
   final GradeRepository grades;
+  final ExamRepository exams;
   final CourseRepository courses;
   final ReleaseRepository releases;
   final UpdatePreferencesStore updatePreferences;
@@ -140,20 +155,53 @@ final class AppConfiguration {
   final ScheduleWidgetPlatform? scheduleWidgetPlatform;
   final ScheduleIslandPlatform? scheduleIslandPlatform;
 
-  Future<void> removeSchoolData(String schoolId) async {
+  bool get canRecoverCorruptedExamCache =>
+      !exams.state.initialized &&
+      exams.state.failure?.kind == ExamFailureKind.storage &&
+      courses.state.initialized &&
+      schedule.state.initialized &&
+      grades.state.initialized;
+
+  Future<bool> recoverCorruptedExamCacheForRemoval() async {
     await Future.wait([
       courses.initialize(),
       schedule.initialize(),
       grades.initialize(),
+      exams.initialize(),
     ]);
-    if (!courses.state.initialized ||
-        !schedule.state.initialized ||
-        !grades.state.initialized) {
-      throw const LoginFailure(
+    if (exams.state.initialized) return true;
+    if (!canRecoverCorruptedExamCache) return false;
+    return exams.resetCorruptedCache();
+  }
+
+  Future<void> _ensureRemovalReady({required bool isSchool}) async {
+    await Future.wait([
+      courses.initialize(),
+      schedule.initialize(),
+      grades.initialize(),
+      exams.initialize(),
+    ]);
+    if (courses.state.initialized &&
+        schedule.state.initialized &&
+        exams.state.initialized &&
+        grades.state.initialized) {
+      return;
+    }
+    final target = isSchool ? '学校' : '账号';
+    if (canRecoverCorruptedExamCache) {
+      throw LoginFailure(
         LoginFailureCode.storage,
-        '本地数据尚未完整读取，学校未移除。请先在对应页面重试读取数据，再移除学校。',
+        '本地考试缓存损坏无法读取，$target与其余数据尚未移除。请先重置损坏的考试缓存，再继续移除$target。',
       );
     }
+    throw LoginFailure(
+      LoginFailureCode.storage,
+      '本地数据尚未完整读取，$target未移除。请先在对应页面重试读取数据，再移除$target。',
+    );
+  }
+
+  Future<void> removeSchoolData(String schoolId) async {
+    await _ensureRemovalReady(isSchool: true);
     final scopes = <AccountScope>{
       for (final account in auth.state.accounts) account.scope,
       for (final account in courses.state.library.accounts)
@@ -162,6 +210,7 @@ final class AppConfiguration {
         account.account.scope,
       for (final account in grades.state.library.accounts)
         account.account.scope,
+      for (final account in exams.state.library.accounts) account.account.scope,
       for (final operation in courses.state.operations) operation.target.scope,
     }.where((scope) => scope.schoolId == schoolId).toList();
     for (final scope in scopes) {
@@ -170,6 +219,7 @@ final class AppConfiguration {
   }
 
   Future<void> removeAccountData(AccountScope scope) async {
+    await _ensureRemovalReady(isSchool: false);
     // The account owner invalidates its session before reaching this callback.
     if (!await courses.removeAccount(scope)) {
       throw LoginFailure(
@@ -181,6 +231,12 @@ final class AppConfiguration {
       throw LoginFailure(
         LoginFailureCode.storage,
         schedule.state.failure?.message ?? '课表数据未能清除，请重试删除账号',
+      );
+    }
+    if (!await exams.removeAccount(scope)) {
+      throw LoginFailure(
+        LoginFailureCode.storage,
+        exams.state.failure?.message ?? '考试数据未能清除，请重试删除账号',
       );
     }
     if (!await grades.removeAccount(scope)) {

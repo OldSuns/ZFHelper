@@ -28,6 +28,8 @@ abstract final class SchoolConnectionCodec {
     'schedulePeriodsPath': profile.schedulePeriodsPath,
     'gradePagePath': profile.gradePagePath,
     'gradeQueryPath': profile.gradeQueryPath,
+    'examPagePath': profile.examPagePath,
+    'examQueryPath': profile.examQueryPath,
     'selectionPagePath': profile.selectionPagePath,
     'webLoginUri': profile.webLoginUri?.toString(),
   };
@@ -62,6 +64,12 @@ abstract final class SchoolConnectionCodec {
       gradeQueryPath: value.containsKey('gradeQueryPath')
           ? _string(value, 'gradeQueryPath')
           : SchoolConnection.defaultGradeQueryPath,
+      examPagePath: value.containsKey('examPagePath')
+          ? _string(value, 'examPagePath')
+          : SchoolConnection.defaultExamPagePath,
+      examQueryPath: value.containsKey('examQueryPath')
+          ? _string(value, 'examQueryPath')
+          : SchoolConnection.defaultExamQueryPath,
       selectionPagePath: value.containsKey('selectionPagePath')
           ? _string(value, 'selectionPagePath')
           : SchoolConnection.defaultSelectionPagePath,

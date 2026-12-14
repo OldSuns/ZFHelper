@@ -17,6 +17,8 @@ final class SchoolConnection {
     this.schedulePeriodsPath,
     this.gradePagePath = defaultGradePagePath,
     this.gradeQueryPath = defaultGradeQueryPath,
+    this.examPagePath = defaultExamPagePath,
+    this.examQueryPath = defaultExamQueryPath,
     this.selectionPagePath = defaultSelectionPagePath,
     this.webLoginUri,
   }) : _schoolId = schoolId?.trim(),
@@ -41,6 +43,8 @@ final class SchoolConnection {
       ?schedulePeriodsPath,
       gradePagePath,
       gradeQueryPath,
+      examPagePath,
+      examQueryPath,
       selectionPagePath,
     ]) {
       final endpoint = Uri.parse(path);
@@ -82,6 +86,8 @@ final class SchoolConnection {
     String? schedulePeriodsPath,
     String gradePagePath = defaultGradePagePath,
     String gradeQueryPath = defaultGradeQueryPath,
+    String examPagePath = defaultExamPagePath,
+    String examQueryPath = defaultExamQueryPath,
     String selectionPagePath = defaultSelectionPagePath,
     String webLoginAddress = '',
   }) => SchoolConnection(
@@ -97,6 +103,8 @@ final class SchoolConnection {
     schedulePeriodsPath: schedulePeriodsPath?.trim(),
     gradePagePath: gradePagePath.trim(),
     gradeQueryPath: gradeQueryPath.trim(),
+    examPagePath: examPagePath.trim(),
+    examQueryPath: examQueryPath.trim(),
     selectionPagePath: selectionPagePath.trim(),
     webLoginUri: webLoginAddress.trim().isEmpty
         ? null
@@ -117,6 +125,10 @@ final class SchoolConnection {
       'kbcx/xskbcx_cxXsKb.html?gnmkdm=N253508';
   static const defaultSchedulePath = defaultScheduleQueryPath;
   static const defaultGradePagePath = 'cjcx/cjcx_cxDgXscj.html?gnmkdm=N305005';
+  static const defaultExamPagePath =
+      'kwgl/kscx_cxXsksxxIndex.html?gnmkdm=N358105';
+  static const defaultExamQueryPath =
+      'kwgl/kscx_cxXsksxxIndex.html?doType=query&gnmkdm=N358105';
   static const defaultGradeQueryPath =
       'cjcx/cjcx_cxDgXscj.html?doType=query&gnmkdm=N305005';
   static const defaultSelectionPagePath =
@@ -127,6 +139,8 @@ final class SchoolConnection {
   final String? schedulePeriodsPath;
   final String gradePagePath;
   final String gradeQueryPath;
+  final String examPagePath;
+  final String examQueryPath;
   final String selectionPagePath;
   final Uri? webLoginUri;
 
@@ -144,6 +158,8 @@ final class SchoolConnection {
       schedulePeriodsPath == other.schedulePeriodsPath &&
       gradePagePath == other.gradePagePath &&
       gradeQueryPath == other.gradeQueryPath &&
+      examPagePath == other.examPagePath &&
+      examQueryPath == other.examQueryPath &&
       selectionPagePath == other.selectionPagePath &&
       webLoginUri == other.webLoginUri;
   Uri get loginUri => baseUri.resolve(loginPath);
@@ -157,6 +173,8 @@ final class SchoolConnection {
       : baseUri.resolve(schedulePeriodsPath!);
   Uri get gradePageUri => baseUri.resolve(gradePagePath);
   Uri get gradeQueryUri => baseUri.resolve(gradeQueryPath);
+  Uri get examPageUri => baseUri.resolve(examPagePath);
+  Uri get examQueryUri => baseUri.resolve(examQueryPath);
   Uri get selectionPageUri => baseUri.resolve(selectionPagePath);
   Uri get browserUri => webLoginUri ?? loginUri;
 }

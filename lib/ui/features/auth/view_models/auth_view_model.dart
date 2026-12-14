@@ -8,6 +8,8 @@ final class AuthViewModel extends ChangeNotifier {
     this._repository, {
     this._onRemoveAccountData,
     this._onRemoveSchoolData,
+    this._canRecoverCorruptedExamCache,
+    this._onResetCorruptedExamCache,
   }) {
     _subscription = _repository.changes.listen((_) => notifyListeners());
   }
@@ -15,14 +17,19 @@ final class AuthViewModel extends ChangeNotifier {
   final AuthRepository _repository;
   final Future<void> Function(AccountScope scope)? _onRemoveAccountData;
   final Future<void> Function(String schoolId)? _onRemoveSchoolData;
+  final bool Function()? _canRecoverCorruptedExamCache;
+  final Future<bool> Function()? _onResetCorruptedExamCache;
   late final StreamSubscription<AuthSnapshot> _subscription;
   bool _managingAccounts = false;
   bool _disposed = false;
+  bool _needsExamCacheReset = false;
   String? _accountActionFailure;
 
   AuthSnapshot get state => _repository.state;
   bool get isManagingAccounts => _managingAccounts;
   String? get accountActionFailure => _accountActionFailure;
+  bool get needsExamCacheReset =>
+      _needsExamCacheReset && (_canRecoverCorruptedExamCache?.call() ?? false);
   List<AuthAccountSummary> accountsForSchool(String schoolId) => [
     if (state.selectedAccount case final selected?)
       if (selected.scope.schoolId == schoolId) selected,
@@ -47,14 +54,48 @@ final class AuthViewModel extends ChangeNotifier {
       _manageAccount(() => _repository.signOutAccount(scope));
   Future<bool> removeAccount(AccountScope scope) => _manageAccount(() async {
     if (!await _repository.signOutAccount(scope)) return false;
-    await _onRemoveAccountData?.call(scope);
+    try {
+      await _onRemoveAccountData?.call(scope);
+    } on LoginFailure {
+      _needsExamCacheReset = _canRecoverCorruptedExamCache?.call() ?? false;
+      rethrow;
+    }
     return _repository.removeAccount(scope);
   });
+  Future<bool> resetCorruptedExamCacheAndRemoveAccount(AccountScope scope) =>
+      _manageAccount(() async {
+        if (!await _repository.signOutAccount(scope)) return false;
+        final recovered =
+            await (_onResetCorruptedExamCache?.call() ?? Future.value(false));
+        if (!recovered) {
+          _accountActionFailure = '无法重置损坏的考试缓存，请检查应用数据目录后重试';
+          return false;
+        }
+        await _onRemoveAccountData?.call(scope);
+        return _repository.removeAccount(scope);
+      });
   Future<bool> removeSchool(String schoolId) => _manageAccount(() async {
     if (!await _repository.signOutSchool(schoolId)) return false;
-    await _onRemoveSchoolData?.call(schoolId);
+    try {
+      await _onRemoveSchoolData?.call(schoolId);
+    } on LoginFailure {
+      _needsExamCacheReset = _canRecoverCorruptedExamCache?.call() ?? false;
+      rethrow;
+    }
     return _repository.removeSchool(schoolId);
   });
+  Future<bool> resetCorruptedExamCacheAndRemoveSchool(String schoolId) =>
+      _manageAccount(() async {
+        if (!await _repository.signOutSchool(schoolId)) return false;
+        final recovered =
+            await (_onResetCorruptedExamCache?.call() ?? Future.value(false));
+        if (!recovered) {
+          _accountActionFailure = '无法重置损坏的考试缓存，请检查应用数据目录后重试';
+          return false;
+        }
+        await _onRemoveSchoolData?.call(schoolId);
+        return _repository.removeSchool(schoolId);
+      });
   void cancelSignIn() => _repository.cancelSignIn();
   Future<void> refreshCaptcha() => _repository.refreshCaptcha();
   Future<bool> submitCaptcha(String value) => _repository.submitCaptcha(value);
@@ -84,6 +125,7 @@ final class AuthViewModel extends ChangeNotifier {
   Future<bool> _manageAccount(Future<bool> Function() operation) async {
     if (_managingAccounts) return false;
     _managingAccounts = true;
+    _needsExamCacheReset = false;
     _accountActionFailure = null;
     notifyListeners();
     try {

@@ -6,7 +6,7 @@ ZFHelper is an Android-first Zhengfang academic-system client with Windows suppo
 
 ### Navigation and settings
 
-The main destinations are Timetable (default), Courses, Grades, and Settings. Timetable contains timetable and agenda views. Narrow windows use bottom navigation; wider windows use a sidebar and, where appropriate, split panes.
+The main destinations are Timetable (default), Courses, Academic Affairs, and Settings. Academic Affairs is labeled “学业” in navigation and contains “考试” and “成绩” sections under the title “考试与成绩”; Exams is the default section and the shell retains the selection when visiting another destination. Timetable contains timetable and agenda views. Narrow windows use bottom navigation; wider windows use a sidebar and, where appropriate, split panes.
 
 Settings has five subsections: Schools and accounts, Web portal, Appearance, Timetable, and Data and application. Timetable settings centralize import/update, term selection, local courses, calendar and period times, reschedule/cancellation/makeup history, view preferences, hidden-entry restoration, saved timetables, and widget management. Personal events are managed in agenda. There is no separate import-information screen or selection-task destination. Web portal opens the school portal in an in-app browser, seeding the selected account's saved cookies to reuse its session; no credentials are entered or stored there.
 
@@ -49,6 +49,10 @@ Published grades are retrieved and saved as complete snapshots. Term selection, 
 
 Missing values are not zero. Reference weighted GPA uses valid school GPA values and positive credits, discloses participation, and does not replace official cumulative GPA or convert letter grades. Failure filtering uses the school's explicit pass status, not a universal 60-point rule.
 
+### Exams
+
+Exam arrangements are queried explicitly and saved as account-scoped offline snapshots. Term selection, search, school-order/time sorting, and pending/completed filters operate locally. The pending filter and count include exams in progress. Raw exam times remain verbatim, and phase badges require a strictly validated Gregorian date and time range. Incomplete/unknown times have no phase. A successful empty refresh does not erase a non-empty snapshot without confirmation. Clearing an account/school deletes its exam cache. Sign-out preserves offline data.
+
 ### Courses and enrollment
 
 Available courses, teaching classes, selected courses, and operation history are shown in Courses. Search/filter controls use the saved current-round list; seat availability may require teaching-class detail retrieval. Unknown availability is distinct from zero, and segmented schedules retain corresponding locations.
@@ -61,7 +65,7 @@ Seat watching needs notification permission and an Android foreground service; o
 
 ### Persistence and appearance
 
-Timetables, grades, course snapshots, selected records, and operations are isolated by school/account with term/round scope where appropriate. Viewing saved data does not implicitly re-import it, failed explicit updates preserve old data and timestamps, and a newly selected round without a cache may need a query.
+Timetables, exams, grades, course snapshots, selected records, and operations are isolated by school/account with term/round scope where appropriate. Viewing saved data does not implicitly re-import it, failed explicit updates preserve old data and timestamps, and a newly selected round without a cache may need a query.
 
 Appearance supports system, light, and dark modes across restarts with Catppuccin Latte/Mocha colors and a Mauve accent. Course accents are assigned deterministically by course name in first grid-appearance order, so an unchanged semester keeps each course the same color across grid, agenda, and details. Local data settings show actual saved content and read failures.
 
@@ -98,6 +102,7 @@ Notifications are removed at phase expiry and recomputed from the current snapsh
 | Item | Status |
 | --- | --- |
 | Real-school login, timetable, grades, and enrollment results | Need comparison against actual school records |
+| Exam query completeness, field mapping, and empty-result semantics against school records | Need comparison against actual schools; synthetic protocol tests are not compatibility evidence |
 | Android multi-account persistence, process recovery, background behavior, widget launchers, and restart behavior | Need production-device acceptance |
 | Windows minimize/sleep behavior during selection | Needs acceptance beyond source inspection |
 | GitHub CI checks and tag-triggered Android/Windows release builds | Configured in `.github/workflows/`; needs GitHub Actions acceptance |

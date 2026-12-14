@@ -10,7 +10,8 @@ import '../ui/features/auth/view_models/auth_view_model.dart';
 import '../ui/features/auth/views/school_connection_page.dart';
 import '../ui/features/auth/views/login_page.dart';
 import '../ui/features/grades/view_models/grades_view_model.dart';
-import '../ui/features/grades/views/grades_page.dart';
+import '../ui/features/grades/views/academic_records_page.dart';
+import '../ui/features/exams/view_models/exams_view_model.dart';
 import '../ui/features/courses/view_models/courses_view_model.dart';
 import '../ui/features/courses/views/courses_page.dart';
 import '../ui/features/schedule/view_models/timetable_view_model.dart';
@@ -25,7 +26,7 @@ import 'app_configuration.dart';
 enum AppDestination {
   timetable('课表', Icons.calendar_month_outlined, Icons.calendar_month),
   courses('选课', Icons.search_rounded, Icons.search_rounded),
-  grades('成绩', Icons.assessment_outlined, Icons.assessment_rounded),
+  grades('学业', Icons.assessment_outlined, Icons.assessment_rounded),
   settings('设置', Icons.settings_outlined, Icons.settings);
 
   const AppDestination(this.label, this.icon, this.selectedIcon);
@@ -49,6 +50,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   late final TimetableViewModel _timetable;
   late final AuthViewModel _auth;
   late final GradesViewModel _grades;
+  late final ExamsViewModel _exams;
+  AcademicSection _academicSection = AcademicSection.exams;
   late final CoursesViewModel _courses;
   late final UpdateCheckViewModel _updateCheck;
   ScheduleWidgetViewModel? _scheduleWidget;
@@ -73,8 +76,27 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         await widget.configuration.removeSchoolData(schoolId);
         await _synchronizeWidgetAfterRemoval();
       },
+      canRecoverCorruptedExamCache: () =>
+          widget.configuration.canRecoverCorruptedExamCache,
+      onResetCorruptedExamCache:
+          widget.configuration.recoverCorruptedExamCacheForRemoval,
     );
     _grades = GradesViewModel(repository: widget.configuration.grades);
+    _exams = ExamsViewModel(
+      repository: widget.configuration.exams,
+      clock: widget.configuration.clock,
+      preferredTerm: (scope) {
+        final saved = widget.configuration.schedule.state.library.accounts
+            .where((item) => item.account.scope == scope)
+            .firstOrNull;
+        if (saved == null) return null;
+        final key = saved.selectedTermKey;
+        return saved.schedules[key]?.term ??
+            saved.catalog?.terms.where((t) => t.key == key).firstOrNull ??
+            saved.catalog?.selectedTerm;
+      },
+      preferredTermChanges: widget.configuration.schedule.changes,
+    );
     _courses = CoursesViewModel(repository: widget.configuration.courses);
     _updateCheck = UpdateCheckViewModel(
       repository: widget.configuration.releases,
@@ -102,6 +124,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     }
     unawaited(_timetable.initialize());
     unawaited(_grades.initialize());
+    unawaited(_exams.initialize());
     unawaited(_courses.initialize());
     unawaited(_auth.restore());
     unawaited(widget.configuration.appearance.initialize());
@@ -115,6 +138,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _updateCheck.removeListener(_handleUpdateNotice);
     _timetable.dispose();
     _grades.dispose();
+    _exams.dispose();
     _courses.dispose();
     _updateCheck.dispose();
     _auth.dispose();
@@ -124,6 +148,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     widget.configuration.appearance.dispose();
     unawaited(widget.configuration.schedule.dispose());
     unawaited(widget.configuration.grades.dispose());
+    unawaited(widget.configuration.exams.dispose());
     unawaited(widget.configuration.courses.dispose());
     widget.configuration.releases.dispose();
     unawaited(widget.configuration.auth.dispose());
@@ -138,6 +163,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     );
     if (state == AppLifecycleState.resumed) {
       _timetable.refreshToday();
+      _exams.refreshClock();
       unawaited(_scheduleWidget?.refreshStatus());
       if (_auth.state.canRestoreSession && !_auth.state.isBusy) {
         unawaited(_auth.restore());
@@ -311,6 +337,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                     _auth,
                     _timetable,
                     _grades,
+                    _exams,
                     _courses,
                   ]),
                   builder: (context, _) => _buildPage(),
@@ -329,6 +356,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                         icon: Icon(destination.icon),
                         selectedIcon: Icon(destination.selectedIcon),
                         label: destination.label,
+                        tooltip: '',
                       ),
                   ],
                 ),
@@ -348,6 +376,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         !_grades.data.loading &&
         _grades.data.failure == null &&
         _grades.data.library.accounts.isEmpty &&
+        !_exams.data.loading &&
+        _exams.data.failure == null &&
+        _exams.data.library.accounts.isEmpty &&
         !_courses.data.loading &&
         _courses.data.failure == null &&
         _courses.data.library.accounts.isEmpty) {
@@ -369,8 +400,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         schoolName: _auth.state.profile?.name ?? '尚未设置学校',
         onOpenSettings: _openSettings,
       ),
-      AppDestination.grades => GradesPage(
-        viewModel: _grades,
+      AppDestination.grades => AcademicRecordsPage(
+        grades: _grades,
+        exams: _exams,
+        section: _academicSection,
+        onChanged: (section) => setState(() => _academicSection = section),
         schoolName: _auth.state.profile?.name ?? '尚未设置学校',
         onOpenSettings: _openSettings,
       ),
@@ -379,6 +413,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         appearance: widget.configuration.appearance,
         timetable: _timetable,
         grades: _grades,
+        exams: _exams,
         courses: _courses,
         updateCheck: _updateCheck,
         scheduleWidget: _scheduleWidget,

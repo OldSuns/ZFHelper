@@ -9,6 +9,8 @@ void main() {
     loginPath: 'custom/login.html',
     gradePagePath: 'custom/grades',
     gradeQueryPath: 'custom/grades?doType=query',
+    examPagePath: 'custom/exams',
+    examQueryPath: 'custom/exams?doType=query',
     webLoginUri: Uri.parse('https://identity.example/cas/login'),
   );
 
@@ -73,6 +75,8 @@ void main() {
     expect(next.webLoginUri, original.webLoginUri);
     expect(next.gradePagePath, original.gradePagePath);
     expect(next.gradeQueryPath, original.gradeQueryPath);
+    expect(next.examPagePath, original.examPagePath);
+    expect(next.examQueryPath, original.examQueryPath);
     expect(next.baseUri, original.baseUri);
     expect(next.school.id, original.school.id);
     expect(model.resetsCustomSettings, isFalse);
@@ -80,6 +84,16 @@ void main() {
 
   test('changing schools identifies custom grade endpoints for reset', () {
     for (final profile in [
+      SchoolConnection(
+        name: '原学校',
+        baseUri: original.baseUri,
+        examPagePath: 'custom/exams',
+      ),
+      SchoolConnection(
+        name: '原学校',
+        baseUri: original.baseUri,
+        examQueryPath: 'custom/query',
+      ),
       SchoolConnection(
         name: '原学校',
         baseUri: original.baseUri,
@@ -100,6 +114,8 @@ void main() {
       final next = model.submit('新学校')!;
       expect(next.gradePagePath, SchoolConnection.defaultGradePagePath);
       expect(next.gradeQueryPath, SchoolConnection.defaultGradeQueryPath);
+      expect(next.examPagePath, SchoolConnection.defaultExamPagePath);
+      expect(next.examQueryPath, SchoolConnection.defaultExamQueryPath);
     }
   });
 
